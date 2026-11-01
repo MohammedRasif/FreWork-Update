@@ -1,11 +1,11 @@
 import { motion, AnimatePresence } from "framer-motion";
-import img from "../../assets/img/background.png";
-import img2 from "../../assets/img/mobileDeviceBackground.png";
+import desktopBackground from "../../assets/img/home-beach-desktop.png";
+import mobileBackground from "../../assets/img/home-beach-mobile.png";
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import BannerSectionPopup from "./BannerSectionPupup";
 import { Trans, useTranslation } from "react-i18next";
-import { BadgeCheck, ClipboardList, Clock3, LockKeyhole, MapPin, MessagesSquare, UserRoundCheck } from "lucide-react";
+import { ArrowRight, BadgeCheck, ClipboardList, Clock3, LockKeyhole, MapPin, MessagesSquare, UserRoundCheck } from "lucide-react";
 
 let isGoogleScriptLoaded = false;  
 
@@ -154,29 +154,28 @@ const handleButtonClick = () => {
     <div className="bg-[#faf9f6]">
       <section className="relative isolate overflow-hidden bg-[#12243a] text-white">
         <picture className="absolute inset-0 -z-20">
-          <source media="(max-width: 700px)" srcSet={img2} />
-          <img src={img} alt="" className="h-full w-full object-cover object-center" />
+          <source media="(max-width: 700px)" srcSet={mobileBackground} />
+          <img src={desktopBackground} alt="" fetchPriority="high" className="h-full w-full object-cover object-center" />
         </picture>
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#101f32]/95 via-[#14263c]/80 to-[#14263c]/15" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#101f32]/75 via-transparent to-transparent" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#101f32]/70 via-[#14263c]/50 to-[#14263c]/30 sm:to-[#14263c]/5" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#101f32]/55 via-transparent to-transparent" />
         <div className={`relative mx-auto max-w-7xl px-5 pt-7 sm:px-8 sm:pt-24 lg:px-10 lg:pt-28 ${showCreateRequestButton ? "pb-16 sm:pb-40" : "pb-8 sm:pb-24"}`}>
           <div className="max-w-[690px]">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-white/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-white backdrop-blur-sm sm:px-4 sm:py-2 sm:text-sm">
               <Clock3 size={16} aria-hidden="true" />
               <span>{t("response_time")}</span>
             </div>
-            <h1 className="mt-5 max-w-[680px] text-[clamp(1.75rem,7.8vw,2.15rem)] font-extrabold leading-[1.12] tracking-[-0.035em] text-balance text-white sm:mt-7 sm:text-[clamp(2.4rem,4.5vw,4.1rem)] sm:leading-[1.1]">
+            <h1 className="mt-5 max-w-[680px] text-[clamp(1.75rem,7.8vw,2.15rem)] font-extrabold leading-[1.12] tracking-[-0.035em] text-balance text-white sm:mt-7 sm:text-[clamp(2.4rem,4.5vw,4.1rem)] sm:leading-[1.1]" style={{ textShadow: "0 2px 10px rgba(0, 0, 0, 0.35)" }}>
               <Trans
                 i18nKey="banner_slogan"
                 components={{
                   question: <span className="block" />,
-                  highlight: <span className="block text-[#e5ad42]" />,
-                  plain: <span className="text-white" />,
+                  highlight: <span className="text-[#e5ad42]" />,
                 }}
               />
             </h1>
-            <p className="mt-4 max-w-[565px] text-[15px] leading-[22px] text-white/90 sm:mt-6 sm:text-xl sm:leading-8">
-              <Trans i18nKey="show_short_descriptionn" components={{ br: <br />, mobilebr: <br className="sm:hidden" />, desktopbr: <br className="hidden sm:block" />, strong: <strong className="font-bold" /> }} />
+            <p className="mt-4 max-w-[565px] text-[15px] leading-[22px] text-white/90 sm:mt-6 sm:text-xl sm:leading-8" style={{ textShadow: "0 1px 5px rgba(0, 0, 0, 0.3)" }}>
+              <Trans i18nKey="show_short_descriptionn" components={{ strong: <strong className="font-bold" /> }} />
             </p>
             <HeroBenefits />
           </div>
@@ -207,9 +206,10 @@ const handleButtonClick = () => {
               <button
                 type="button"
                 onClick={handleButtonClick}
-                className="h-12 w-full rounded-xl bg-[#c88f2a] px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(173,116,20,0.24)] transition-colors hover:bg-[#ad751c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9e6c20] sm:h-[58px] sm:px-8 sm:text-base lg:w-auto"
+                className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-xl bg-[#c88f2a] px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(173,116,20,0.24)] transition-colors hover:bg-[#ad751c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9e6c20] sm:h-[58px] sm:px-8 sm:text-base lg:w-auto"
               >
-                {t("create_request")}
+                <span className="min-w-0 leading-5">{t("home_request_cta")}</span>
+                <ArrowRight size={20} className="shrink-0" aria-hidden="true" />
               </button>
             </div>
             <div className="mt-3 flex flex-col gap-1.5 text-xs font-medium leading-5 text-[#657184] sm:mt-4 sm:flex-row sm:gap-7 sm:text-sm">
