@@ -363,8 +363,9 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
         response = await createPlan(formDataToSend).unwrap();
       }
 
-      if (typeof window !== "undefined" && window.gtag) {
-        window.gtag("event", "apertura_popup");
+      if (typeof window !== "undefined") {
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({ event: "apertura_popup" });
       }
       toast.dismiss("request-required-fields");
       toast.dismiss("request-travellers");
