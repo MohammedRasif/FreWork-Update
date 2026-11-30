@@ -22,15 +22,17 @@ function validateOptionalPhone(value, t) {
   return isValidPhoneNumber(String(value)) ? "" : t("invalid_phone");
 }
 
-function ProfilePhoneInput({ id, label, value, error, onChange, placeholder, i18n }) {
+function ProfilePhoneInput({ id, label, value, error, onChange, onBlur, placeholder, i18n }) {
   return (
     <div>
-      <label htmlFor={id} className="block text-gray-700 font-medium text-sm sm:text-base lg:text-base mb-1">
+      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-[#34485c]">
         {label}
       </label>
       <div
-        className={`relative flex min-h-[46px] w-full items-center rounded-[12px] border bg-[#fafbfc] px-3 transition-colors focus-within:border-[#c88f2a] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(200,143,42,0.14)] ${
-          error ? "border-[#b3483d] focus-within:border-[#b3483d]" : "border-[#dce2e8]"
+        className={`relative flex h-12 w-full items-center rounded-xl border bg-[#fafbfc] px-3.5 transition-colors focus-within:border-[#bd8525] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#e5ad42]/20 ${
+          error
+            ? "border-[#b3483d] focus-within:border-[#b3483d] focus-within:ring-[#b3483d]/20"
+            : "border-[#dce2e8]"
         }`}
       >
         <PhoneInput
@@ -40,6 +42,7 @@ function ProfilePhoneInput({ id, label, value, error, onChange, placeholder, i18
           flags={flags}
           value={value || ""}
           onChange={(val) => onChange(val || "")}
+          onBlur={onBlur}
           placeholder={placeholder}
           labels={i18n.language?.startsWith("ru") ? ruLabels : undefined}
           countrySelectProps={{
@@ -48,11 +51,11 @@ function ProfilePhoneInput({ id, label, value, error, onChange, placeholder, i18
           }}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
-          className="flex w-full items-center gap-2 [&_.PhoneInputCountry]:flex [&_.PhoneInputCountry]:items-center [&_.PhoneInputCountry]:gap-1.5 [&_.PhoneInputCountryIcon]:h-4 [&_.PhoneInputCountryIcon]:w-6 [&_.PhoneInputCountryIcon]:overflow-hidden [&_.PhoneInputCountryIcon]:rounded-sm [&_.PhoneInputCountryIcon]:shadow-sm [&_.PhoneInputCountrySelectArrow]:border-b-[#7c8b9a] [&_.PhoneInputCountrySelectArrow]:border-r-[#7c8b9a] [&_.PhoneInputCountrySelect]:[color-scheme:light] [&_.PhoneInputCountrySelect]:bg-white [&_.PhoneInputCountrySelect]:text-[#172b43] [&_.PhoneInputCountrySelect_option]:[color-scheme:light] [&_.PhoneInputCountrySelect_option]:bg-white [&_.PhoneInputCountrySelect_option]:text-[#172b43] [&_.PhoneInputInput]:h-full [&_.PhoneInputInput]:w-full [&_.PhoneInputInput]:min-w-0 [&_.PhoneInputInput]:border-none [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:text-sm [&_.PhoneInputInput]:text-[#172b43] [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:placeholder:text-[#96a2af] sm:[&_.PhoneInputInput]:text-base"
+          className="flex w-full items-center gap-2 [&_.PhoneInputCountry]:flex [&_.PhoneInputCountry]:items-center [&_.PhoneInputCountry]:gap-1.5 [&_.PhoneInputCountryIcon]:h-4 [&_.PhoneInputCountryIcon]:w-6 [&_.PhoneInputCountryIcon]:overflow-hidden [&_.PhoneInputCountryIcon]:rounded-sm [&_.PhoneInputCountryIcon]:shadow-sm [&_.PhoneInputCountrySelectArrow]:border-b-[#7c8b9a] [&_.PhoneInputCountrySelectArrow]:border-r-[#7c8b9a] [&_.PhoneInputCountrySelect]:[color-scheme:light] [&_.PhoneInputCountrySelect]:bg-white [&_.PhoneInputCountrySelect]:text-[#172b43] [&_.PhoneInputCountrySelect_option]:[color-scheme:light] [&_.PhoneInputCountrySelect_option]:bg-white [&_.PhoneInputCountrySelect_option]:text-[#172b43] [&_.PhoneInputInput]:h-full [&_.PhoneInputInput]:w-full [&_.PhoneInputInput]:min-w-0 [&_.PhoneInputInput]:border-none [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:text-sm [&_.PhoneInputInput]:font-normal [&_.PhoneInputInput]:text-[#172b43] [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:placeholder:text-[#96a2af]"
         />
       </div>
       {error && (
-        <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-[#b3483d]">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-[#b3483d]">
           {error}
         </p>
       )}
@@ -124,6 +127,13 @@ function UserEditProfile() {
     setPhoneErrors((prev) => ({
       ...prev,
       [field]: prev[field] ? validateOptionalPhone(value, t) : "",
+    }));
+  };
+
+  const handlePhoneBlur = (field) => {
+    setPhoneErrors((prev) => ({
+      ...prev,
+      [field]: validateOptionalPhone(formData[field], t),
     }));
   };
 
@@ -264,6 +274,7 @@ function UserEditProfile() {
             value={formData.phonePersonal}
             error={phoneErrors.phonePersonal}
             onChange={(val) => handlePhoneChange("phonePersonal", val)}
+            onBlur={() => handlePhoneBlur("phonePersonal")}
             placeholder="+373 69 123 456"
             i18n={i18n}
           />
@@ -433,6 +444,7 @@ function UserEditProfile() {
               value={formData.phoneHome}
               error={phoneErrors.phoneHome}
               onChange={(val) => handlePhoneChange("phoneHome", val)}
+              onBlur={() => handlePhoneBlur("phoneHome")}
               placeholder="+373 22 123 456"
               i18n={i18n}
             />

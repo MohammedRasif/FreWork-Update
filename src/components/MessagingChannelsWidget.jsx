@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CheckCircle2, ExternalLink, Loader2, MessageCircle, RefreshCw, Unlink, X } from "lucide-react";
+import { ExternalLink, Loader2, MessageCircle, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { router } from "@/routes/routes.jsx";
@@ -30,6 +30,11 @@ function getHasToken() {
   return Boolean(localStorage.getItem("access_token"));
 }
 
+function getStatusDotClass(verified, enabled) {
+  if (!verified) return "bg-[#94a3b8]";
+  return enabled ? "bg-[#22c55e]" : "bg-[#f59e0b]";
+}
+
 function TelegramIcon({ className = "h-6 w-6" }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -50,7 +55,7 @@ export default function MessagingChannelsWidget() {
   const { t, i18n } = useTranslation();
   const hasToken = useSyncExternalStore(subscribeAuth, getHasToken, () => false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [activeChannel, setActiveChannel] = useState(null); // "whatsapp" | "telegram" | null
+  const [activeChannel, setActiveChannel] = useState(null);
   const [awaitingChannel, setAwaitingChannel] = useState(null);
   const containerRef = useRef(null);
 
@@ -210,7 +215,7 @@ export default function MessagingChannelsWidget() {
       ? {
           key: "telegram",
           label: "Telegram",
-          icon: <TelegramIcon className="h-5 w-5" />,
+          icon: <TelegramIcon className="h-4 w-4" />,
           iconBgClass: "bg-[#229ED9]",
           verified: telegramVerified,
           enabled: telegramEnabled,
@@ -226,7 +231,7 @@ export default function MessagingChannelsWidget() {
         ? {
             key: "whatsapp",
             label: "WhatsApp",
-            icon: <WhatsAppIcon className="h-5 w-5" />,
+            icon: <WhatsAppIcon className="h-4 w-4" />,
             iconBgClass: "bg-[#25D366]",
             verified: whatsappVerified,
             enabled: whatsappEnabled,
@@ -240,66 +245,70 @@ export default function MessagingChannelsWidget() {
 
   return (
     <div ref={containerRef} className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
-      {/* Second Popup: Channel Toggle / Connect Card */}
+      {/* Compact Popover positioned beside the vertical speed-dial stack */}
       {channelConfig && (
         <div
           role="dialog"
           aria-label={channelConfig.label}
-          className="mb-3 w-[calc(100vw-2.5rem)] max-w-[320px] rounded-2xl border border-[#e9e6e0] bg-white p-4 shadow-[0_18px_50px_rgba(23,43,67,0.18)] sm:absolute sm:bottom-16 sm:right-16 sm:mb-0"
+          className="mb-3 w-[calc(100vw-2.5rem)] max-w-[290px] rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-[0_18px_45px_rgba(15,23,42,0.14)] sm:absolute sm:bottom-0 sm:right-16 sm:mb-0"
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2.5">
+          {/* Header: Icon + Name + Status Pill */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${channelConfig.iconBgClass}`}
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white ${channelConfig.iconBgClass}`}
               >
                 {channelConfig.icon}
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-[#172b43]">{channelConfig.label}</h3>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      channelConfig.verified
-                        ? "bg-[#e7f4ee] text-[#1f7a4c]"
-                        : "bg-[#edf0f4] text-[#617082]"
-                    }`}
-                  >
-                    {channelConfig.verified && <CheckCircle2 size={11} aria-hidden="true" />}
-                    {channelConfig.verified ? t("channels_connected") : t("channels_not_connected")}
-                  </span>
-                </div>
-                {channelConfig.verified && channelConfig.identity && (
-                  <p className="mt-0.5 truncate text-xs text-[#617082]">{channelConfig.identity}</p>
-                )}
-              </div>
+              <h3 className="truncate text-sm font-bold text-[#172b43]">{channelConfig.label}</h3>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveChannel(null)}
-              aria-label="Close"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#7c8b9a] transition-colors hover:bg-[#f3f5f7] hover:text-[#172b43]"
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                !channelConfig.verified
+                  ? "bg-[#f1f5f9] text-[#64748b]"
+                  : channelConfig.enabled
+                    ? "bg-[#dcfce7] text-[#15803d]"
+                    : "bg-[#fef3c7] text-[#b45309]"
+              }`}
             >
-              <X size={15} aria-hidden="true" />
-            </button>
+              {!channelConfig.verified
+                ? t("channels_not_connected")
+                : channelConfig.enabled
+                  ? t("channels_active")
+                  : t("channels_paused")}
+            </span>
           </div>
 
-          <div className="mt-3.5 border-t border-[#f0ede7] pt-3">
+          <div className="mt-3 border-t border-[#f1f5f9] pt-3">
             {channelConfig.verified ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#faf9f6] px-3 py-2.5">
-                  <span className="text-xs font-semibold text-[#172b43]">
-                    {channelConfig.isStatusLoading ? (
-                      <span className="inline-flex items-center gap-1.5 text-[#617082]">
-                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                        {channelConfig.label}
-                      </span>
-                    ) : channelConfig.enabled ? (
-                      t("channels_active")
-                    ) : (
-                      t("channels_paused")
-                    )}
-                  </span>
+              <>
+                {channelConfig.identity && (
+                  <p className="mb-2.5 truncate text-xs text-[#64748b]">
+                    {t("channels_connected_prefix")}{" "}
+                    <span className="font-semibold text-[#172b43]">{channelConfig.identity}</span>
+                  </p>
+                )}
+
+                {/* Toggle Switch Card */}
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#eef2f6] bg-[#f8fafc] px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#172b43]">
+                      {t("channels_notifications_label")}
+                    </p>
+                    <p className="text-[11px] text-[#64748b]">
+                      {channelConfig.isStatusLoading ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                          ...
+                        </span>
+                      ) : channelConfig.enabled ? (
+                        t("channels_alerts_active")
+                      ) : (
+                        t("channels_alerts_paused")
+                      )}
+                    </p>
+                  </div>
 
                   <button
                     type="button"
@@ -308,8 +317,8 @@ export default function MessagingChannelsWidget() {
                     aria-label={`${channelConfig.label}: ${channelConfig.enabled ? t("channels_active") : t("channels_paused")}`}
                     disabled={channelConfig.isMutating || channelConfig.isStatusLoading}
                     onClick={() => handleToggle(channelConfig.key, !channelConfig.enabled)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c88f2a] disabled:cursor-not-allowed disabled:opacity-60 ${
-                      channelConfig.enabled ? "bg-[#c88f2a]" : "bg-[#cfd6de]"
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22c55e] disabled:cursor-not-allowed disabled:opacity-60 ${
+                      channelConfig.enabled ? "bg-[#22c55e]" : "bg-[#cbd5e1]"
                     }`}
                   >
                     <span
@@ -320,20 +329,31 @@ export default function MessagingChannelsWidget() {
                   </button>
                 </div>
 
-                <div className="flex justify-end">
+                {/* Footer: Close & Disconnect */}
+                <div className="mt-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setActiveChannel(null)}
+                    className="cursor-pointer text-xs font-medium text-[#64748b] transition-colors hover:text-[#172b43]"
+                  >
+                    {t("channels_close")}
+                  </button>
                   <button
                     type="button"
                     disabled={channelConfig.isMutating}
                     onClick={() => handleDisconnect(channelConfig.key)}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[#8a96a3] transition-colors hover:bg-[#f1e5e3] hover:text-[#a13b32] disabled:opacity-50"
+                    className="cursor-pointer text-xs font-semibold text-[#dc2626] transition-colors hover:underline disabled:opacity-50"
                   >
-                    <Unlink size={12} aria-hidden="true" />
                     {t("channels_disconnect")}
                   </button>
                 </div>
-              </div>
+              </>
             ) : (
-              <div className="space-y-2">
+              <>
+                <p className="mb-3 text-xs leading-relaxed text-[#64748b]">
+                  {t("channels_connect_hint", { channel: channelConfig.label })}
+                </p>
+
                 <button
                   type="button"
                   disabled={channelConfig.isMutating}
@@ -349,7 +369,7 @@ export default function MessagingChannelsWidget() {
                 </button>
 
                 {awaitingChannel === channelConfig.key && (
-                  <div className="rounded-lg border border-[#ead9b7] bg-[#fffaf0] px-2.5 py-2 text-[11px] leading-4 text-[#6d5120]">
+                  <div className="mt-2.5 rounded-lg border border-[#ead9b7] bg-[#fffaf0] px-2.5 py-2 text-[11px] leading-4 text-[#6d5120]">
                     <p>{t("channels_waiting_verification", { channel: channelConfig.label })}</p>
                     <button
                       type="button"
@@ -361,13 +381,23 @@ export default function MessagingChannelsWidget() {
                     </button>
                   </div>
                 )}
-              </div>
+
+                <div className="mt-3 flex items-center justify-start">
+                  <button
+                    type="button"
+                    onClick={() => setActiveChannel(null)}
+                    className="cursor-pointer text-xs font-medium text-[#64748b] transition-colors hover:text-[#172b43]"
+                  >
+                    {t("channels_close")}
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>
       )}
 
-      {/* First Popup: Vertical Speed-Dial Channel Buttons */}
+      {/* Vertical Speed-Dial Channel Buttons */}
       {isMenuOpen && (
         <div className="mb-3 flex flex-col items-center gap-2.5">
           <button
@@ -377,16 +407,17 @@ export default function MessagingChannelsWidget() {
             aria-expanded={activeChannel === "whatsapp"}
             title="WhatsApp"
             className={`relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_8px_22px_rgba(37,211,102,0.35)] transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] ${
-              activeChannel === "whatsapp" ? "ring-3 ring-[#172b43]/25 scale-105" : ""
+              activeChannel === "whatsapp" ? "ring-3 ring-[#25D366]/35 scale-105" : ""
             }`}
           >
             <WhatsAppIcon className="h-6 w-6" />
-            {whatsappVerified && (
-              <span
-                aria-hidden="true"
-                className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-[#172b43]"
-              />
-            )}
+            <span
+              aria-hidden="true"
+              className={`absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${getStatusDotClass(
+                whatsappVerified,
+                whatsappEnabled,
+              )}`}
+            />
           </button>
 
           <button
@@ -396,16 +427,17 @@ export default function MessagingChannelsWidget() {
             aria-expanded={activeChannel === "telegram"}
             title="Telegram"
             className={`relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-[#229ED9] text-white shadow-[0_8px_22px_rgba(34,158,217,0.35)] transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#229ED9] ${
-              activeChannel === "telegram" ? "ring-3 ring-[#172b43]/25 scale-105" : ""
+              activeChannel === "telegram" ? "ring-3 ring-[#229ED9]/35 scale-105" : ""
             }`}
           >
             <TelegramIcon className="h-6 w-6" />
-            {telegramVerified && (
-              <span
-                aria-hidden="true"
-                className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-[#172b43]"
-              />
-            )}
+            <span
+              aria-hidden="true"
+              className={`absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${getStatusDotClass(
+                telegramVerified,
+                telegramEnabled,
+              )}`}
+            />
           </button>
         </div>
       )}
@@ -417,18 +449,18 @@ export default function MessagingChannelsWidget() {
         aria-expanded={isMenuOpen}
         aria-label={t("channels_widget_button")}
         title={t("channels_widget_button")}
-        className={`relative flex h-13 w-13 cursor-pointer items-center justify-center rounded-full shadow-[0_10px_28px_rgba(23,43,67,0.28)] transition-all hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c88f2a] ${
+        className={`relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-full shadow-[0_10px_28px_rgba(23,43,67,0.22)] transition-all hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c88f2a] ${
           isMenuOpen
-            ? "border-2 border-[#c88f2a] bg-white text-[#172b43]"
+            ? "border-2 border-[#16a34a] bg-white text-[#16a34a]"
             : "bg-[#172b43] text-white hover:bg-[#c88f2a]"
         }`}
       >
-        {isMenuOpen ? <X size={22} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
+        {isMenuOpen ? <X size={20} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
         {!isMenuOpen && (
           <span
             aria-hidden="true"
-            className={`absolute right-0.5 top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${
-              hasAnyVerified ? "bg-[#25D366]" : "bg-[#e5ad42]"
+            className={`absolute right-0 top-0 h-3.5 w-3.5 rounded-full border-2 border-white ${
+              hasAnyVerified ? "bg-[#22c55e]" : "bg-[#f59e0b]"
             }`}
           />
         )}

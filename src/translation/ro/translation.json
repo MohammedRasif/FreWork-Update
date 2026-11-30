@@ -1352,5 +1352,11 @@
   "channels_toggle_success": "Preferințele pentru {{channel}} au fost actualizate.",
   "channels_disconnect_success": "Contul {{channel}} a fost deconectat.",
   "channels_action_error": "Nu am putut actualiza setările pentru {{channel}}.",
-  "channels_link_error": "Nu am putut genera linkul de conectare pentru {{channel}}."
+  "channels_link_error": "Nu am putut genera linkul de conectare pentru {{channel}}.",
+  "channels_connected_prefix": "Conectat:",
+  "channels_notifications_label": "Notificări",
+  "channels_alerts_active": "Alerte active",
+  "channels_alerts_paused": "Alerte oprite",
+  "channels_close": "Închide",
+  "channels_connect_hint": "Conectează {{channel}} pentru a primi notificări instant."
 }

@@ -1355,5 +1355,11 @@
   "channels_toggle_success": "Настройки уведомлений {{channel}} обновлены.",
   "channels_disconnect_success": "Аккаунт {{channel}} отключён.",
   "channels_action_error": "Не удалось обновить настройки для {{channel}}.",
-  "channels_link_error": "Не удалось создать ссылку для подключения {{channel}}."
+  "channels_link_error": "Не удалось создать ссылку для подключения {{channel}}.",
+  "channels_connected_prefix": "Подключено:",
+  "channels_notifications_label": "Уведомления",
+  "channels_alerts_active": "Оповещения включены",
+  "channels_alerts_paused": "Оповещения отключены",
+  "channels_close": "Закрыть",
+  "channels_connect_hint": "Подключите {{channel}}, чтобы получать мгновенные уведомления."
 }
