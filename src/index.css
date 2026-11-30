@@ -580,7 +580,7 @@ body:has(:is(.home-page, .contact-page, .tour-plans-page, .accepted-offers-page,
   }
 }
 
-:is(.user-create-plan, .user-edit-profile) form :is(input:not([type="checkbox"]), select, textarea) {
+:is(.user-create-plan, .user-edit-profile) form :is(input:not([type="checkbox"]):not(.PhoneInputInput), select:not(.PhoneInputCountrySelect), textarea) {
   min-height: 46px;
   border: 1px solid #dce2e8;
   border-radius: 12px;
@@ -588,7 +588,7 @@ body:has(:is(.home-page, .contact-page, .tour-plans-page, .accepted-offers-page,
   color: #172b43;
 }
 
-:is(.user-create-plan, .user-edit-profile) form :is(input:not([type="checkbox"]), select, textarea):focus {
+:is(.user-create-plan, .user-edit-profile) form :is(input:not([type="checkbox"]):not(.PhoneInputInput), select:not(.PhoneInputCountrySelect), textarea):focus {
   border-color: #c88f2a;
   outline: none;
   box-shadow: 0 0 0 3px rgba(200, 143, 42, 0.14);

@@ -10,11 +10,58 @@ import {
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { useTranslation } from "react-i18next";
+import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
+import flags from "react-phone-number-input/flags";
+import ruLabels from "react-phone-number-input/locale/ru.json";
+import "react-phone-number-input/style.css";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB in bytes
 
+function validateOptionalPhone(value, t) {
+  if (!value || !String(value).trim()) return "";
+  return isValidPhoneNumber(String(value)) ? "" : t("invalid_phone");
+}
+
+function ProfilePhoneInput({ id, label, value, error, onChange, placeholder, i18n }) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-gray-700 font-medium text-sm sm:text-base lg:text-base mb-1">
+        {label}
+      </label>
+      <div
+        className={`relative flex min-h-[46px] w-full items-center rounded-[12px] border bg-[#fafbfc] px-3 transition-colors focus-within:border-[#c88f2a] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(200,143,42,0.14)] ${
+          error ? "border-[#b3483d] focus-within:border-[#b3483d]" : "border-[#dce2e8]"
+        }`}
+      >
+        <PhoneInput
+          id={id}
+          international
+          defaultCountry="MD"
+          flags={flags}
+          value={value || ""}
+          onChange={(val) => onChange(val || "")}
+          placeholder={placeholder}
+          labels={i18n.language?.startsWith("ru") ? ruLabels : undefined}
+          countrySelectProps={{
+            className: "PhoneInputCountrySelect [color-scheme:light] bg-white text-[#172b43]",
+            style: { colorScheme: "light", backgroundColor: "#ffffff", color: "#172b43" },
+          }}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="flex w-full items-center gap-2 [&_.PhoneInputCountry]:flex [&_.PhoneInputCountry]:items-center [&_.PhoneInputCountry]:gap-1.5 [&_.PhoneInputCountryIcon]:h-4 [&_.PhoneInputCountryIcon]:w-6 [&_.PhoneInputCountryIcon]:overflow-hidden [&_.PhoneInputCountryIcon]:rounded-sm [&_.PhoneInputCountryIcon]:shadow-sm [&_.PhoneInputCountrySelectArrow]:border-b-[#7c8b9a] [&_.PhoneInputCountrySelectArrow]:border-r-[#7c8b9a] [&_.PhoneInputCountrySelect]:[color-scheme:light] [&_.PhoneInputCountrySelect]:bg-white [&_.PhoneInputCountrySelect]:text-[#172b43] [&_.PhoneInputCountrySelect_option]:[color-scheme:light] [&_.PhoneInputCountrySelect_option]:bg-white [&_.PhoneInputCountrySelect_option]:text-[#172b43] [&_.PhoneInputInput]:h-full [&_.PhoneInputInput]:w-full [&_.PhoneInputInput]:min-w-0 [&_.PhoneInputInput]:border-none [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:text-sm [&_.PhoneInputInput]:text-[#172b43] [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:placeholder:text-[#96a2af] sm:[&_.PhoneInputInput]:text-base"
+        />
+      </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-[#b3483d]">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function UserEditProfile() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { data: profileData, isLoading: profileLoading } =
     useGetTuristProfileQuery();
   const [updateUser, { isLoading: updateLoading }] =
@@ -40,6 +87,7 @@ function UserEditProfile() {
   });
 
   const [pictureError, setPictureError] = useState("");
+  const [phoneErrors, setPhoneErrors] = useState({ phonePersonal: "", phoneHome: "" });
 
   // Populate form with profile data
   useEffect(() => {
@@ -71,6 +119,14 @@ function UserEditProfile() {
     setFormData({ ...formData, [name]: value });
   };
 
+  const handlePhoneChange = (field, value) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    setPhoneErrors((prev) => ({
+      ...prev,
+      [field]: prev[field] ? validateOptionalPhone(value, t) : "",
+    }));
+  };
+
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -97,17 +153,14 @@ function UserEditProfile() {
       return;
     }
 
-    if (formData.phonePersonal) {
-      const compactPhone = String(formData.phonePersonal).trim().replace(/[\s\-().]/g, "");
-      const digits = compactPhone.startsWith("+")
-        ? compactPhone.slice(1)
-        : compactPhone.startsWith("00")
-        ? compactPhone.slice(2)
-        : "";
-      if (!/^[1-9]\d{7,14}$/.test(digits)) {
-        toast.error(t("invalid_phone"), { position: "top-right", autoClose: 3000 });
-        return;
-      }
+    const nextPhoneErrors = {
+      phonePersonal: validateOptionalPhone(formData.phonePersonal, t),
+      phoneHome: validateOptionalPhone(formData.phoneHome, t),
+    };
+    setPhoneErrors(nextPhoneErrors);
+    if (nextPhoneErrors.phonePersonal || nextPhoneErrors.phoneHome) {
+      toast.error(t("invalid_phone"), { position: "top-right", autoClose: 3000 });
+      return;
     }
 
     const payload = new FormData();
@@ -205,19 +258,15 @@ function UserEditProfile() {
           </div>
 
           {/* Personal Phone */}
-          <div>
-            <label className="block text-gray-700 font-medium text-sm sm:text-base lg:text-base mb-1">
-              {t("phone_personal")}
-            </label>
-            <input
-              type="tel"
-              name="phonePersonal"
-              value={formData.phonePersonal}
-              onChange={handleChange}
-              className="w-full p-2 border rounded bg-white text-sm sm:text-base lg:text-base focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
-              placeholder="+373 69 123 456"
-            />
-          </div>
+          <ProfilePhoneInput
+            id="profile-phone-personal"
+            label={t("phone_personal")}
+            value={formData.phonePersonal}
+            error={phoneErrors.phonePersonal}
+            onChange={(val) => handlePhoneChange("phonePersonal", val)}
+            placeholder="+373 69 123 456"
+            i18n={i18n}
+          />
 
           {/* Bio */}
           <div>
@@ -378,19 +427,15 @@ function UserEditProfile() {
                 placeholder={t("enter_here")}
               />
             </div>
-            <div>
-              <label className="block text-gray-700 font-medium text-sm sm:text-base lg:text-base mb-1">
-                {t("phone_home")}
-              </label>
-              <input
-                type="tel"
-                name="phoneHome"
-                value={formData.phoneHome}
-                onChange={handleChange}
-                className="w-full p-2 border rounded bg-white text-sm sm:text-base lg:text-base focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
-                placeholder={t("enter_here")}
-              />
-            </div>
+            <ProfilePhoneInput
+              id="profile-phone-home"
+              label={t("phone_home")}
+              value={formData.phoneHome}
+              error={phoneErrors.phoneHome}
+              onChange={(val) => handlePhoneChange("phoneHome", val)}
+              placeholder="+373 22 123 456"
+              i18n={i18n}
+            />
           </div>
         </div>
 
