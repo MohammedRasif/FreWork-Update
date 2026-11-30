@@ -1,7 +1,7 @@
 import { useForm } from "react-hook-form";
 import { FiArrowLeft, FiCalendar } from "react-icons/fi";
 import { useEffect, useState, useRef } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   useCreatePlanOneMutation,
   useGetOneDetailQuery,
@@ -23,10 +23,11 @@ const CreatePlan = () => {
   const [createPlan] = useCreatePlanOneMutation();
   const [update] = useUpdatePlanMutation();
   const location = useLocation();
+  const { slug: routeSlug } = useParams();
   const state = location.state;
   const navigate = useNavigate();
   const searchParams = new URLSearchParams(location.search);
-  const editSlug = state?.slug || state?.plan?.slug || searchParams.get("slug");
+  const editSlug = routeSlug || state?.slug || state?.plan?.slug || searchParams.get("slug");
   const editId = state?.id || state?.plan?.id || searchParams.get("id");
 
   // Modified by takmim: Fetch user plans to resolve slug when only id is provided
@@ -91,6 +92,9 @@ const CreatePlan = () => {
       const formattedDate = formatToDateInput(
         planData.start_date || planData.startingDate
       );
+      const formattedEndDate = formatToDateInput(
+        planData.end_date || planData.endDate
+      );
       const cleanTouristSpots =
         planData.tourist_spots &&
         planData.tourist_spots !== "N/A" &&
@@ -124,6 +128,16 @@ const CreatePlan = () => {
         locationFrom: planData.location_from || planData.locationFrom || "",
         locationTo: planData.location_to || planData.locationTo || "",
         startingDate: formattedDate,
+        endDate: formattedEndDate,
+        adultCount:
+          planData.adult_count !== undefined && planData.adult_count !== null
+            ? planData.adult_count
+            : 1,
+        childCount:
+          planData.child_count !== undefined && planData.child_count !== null
+            ? planData.child_count
+            : 0,
+        destinationType: planData.destination_type || "",
         budget:
           planData.budget !== undefined && planData.budget !== null
             ? planData.budget
@@ -273,6 +287,13 @@ const CreatePlan = () => {
   }, []);
 
   const onSubmit = async (data, status) => {
+    const adults = Number(data.adultCount ?? 0);
+    const children = Number(data.childCount ?? 0);
+    if (adults + children < 1) {
+      toast.error(t("meta_travelers_required"));
+      return;
+    }
+
     const formData = new FormData();
     formData.append("name", data.name);
     formData.append("email", data.email);
@@ -280,6 +301,14 @@ const CreatePlan = () => {
     formData.append("location_from", data.locationFrom);
     formData.append("location_to", data.locationTo);
     formData.append("start_date", data.startingDate);
+    if (data.endDate) {
+      formData.append("end_date", data.endDate);
+    }
+    formData.append("adult_count", String(adults));
+    formData.append("child_count", String(children));
+    if (data.destinationType) {
+      formData.append("destination_type", data.destinationType);
+    }
     formData.append("budget", data.budget);
     formData.append("description", data.description);
     formData.append("travel_type", data.travelType || planData?.travel_type || "solo");
@@ -292,20 +321,6 @@ const CreatePlan = () => {
       "is_confirmed_request",
       data.confirmation ? "true" : "false"
     );
-
-    // Modified by takmim: Preserve additional plan fields when editing
-    if (planData?.end_date) {
-      formData.append("end_date", planData.end_date);
-    }
-    if (planData?.adult_count !== undefined && planData?.adult_count !== null) {
-      formData.append("adult_count", planData.adult_count);
-    }
-    if (planData?.child_count !== undefined && planData?.child_count !== null) {
-      formData.append("child_count", planData.child_count);
-    }
-    if (planData?.destination_type) {
-      formData.append("destination_type", planData.destination_type);
-    }
 
     if (selectedFile) {
       formData.append("spot_picture", selectedFile);
@@ -335,7 +350,11 @@ const CreatePlan = () => {
         response = await createPlan(formData).unwrap();
       }
 
-      toast.success(t("plan_created_success"), { autoClose: 4000 });
+      if (planData?.is_incomplete && response?.is_incomplete === false) {
+        toast.success(t("meta_draft_completed_notice"), { autoClose: 5000 });
+      } else {
+        toast.success(t("plan_created_success"), { autoClose: 4000 });
+      }
 
       reset();
       setSelectedFile(null);
@@ -405,8 +424,19 @@ const CreatePlan = () => {
 
         <div className="mb-6 h-1 w-10 rounded-full bg-[#d6a044]" />
         <h1 className="mb-7 text-2xl font-bold tracking-tight text-[#172b43] sm:text-3xl">
-          {isEditMode ? t("edit_tour_plan") : t("create_tour_plan")}
+          {planData?.is_incomplete
+            ? t("complete_request_cta")
+            : isEditMode
+            ? t("edit_tour_plan")
+            : t("create_tour_plan")}
         </h1>
+
+        {planData?.is_incomplete && (
+          <div className="mb-6 rounded-2xl border border-[#eeddbb] bg-[#fff8e9] p-4 text-sm leading-6 text-[#536477]">
+            <p className="font-bold text-[#172b43]">{t("meta_incomplete_title")}</p>
+            <p className="mt-1">{t("meta_incomplete_banner_desc")}</p>
+          </div>
+        )}
 
         <form className="space-y-6 rounded-[22px] border border-[#e9e6e0] bg-white p-5 shadow-[0_10px_35px_rgba(23,43,67,0.05)] sm:p-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -590,6 +620,64 @@ const CreatePlan = () => {
                 </p>
               )}
             </div>
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-[16px] font-medium text-gray-700">
+                  {t("ending_date")}
+                </label>
+                <span className="text-xs text-gray-500">
+                  ({t("optional")})
+                </span>
+              </div>
+              <input
+                type="date"
+                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
+                {...register("endDate")}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
+              <label className="block text-[16px] font-medium text-gray-700 mb-2">
+                {t("adults")}
+              </label>
+              <input
+                type="number"
+                min={0}
+                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
+                {...register("adultCount", { min: 0, valueAsNumber: true })}
+              />
+            </div>
+            <div>
+              <label className="block text-[16px] font-medium text-gray-700 mb-2">
+                {t("children")}
+              </label>
+              <input
+                type="number"
+                min={0}
+                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
+                {...register("childCount", { min: 0, valueAsNumber: true })}
+              />
+            </div>
+            <div>
+              <label className="block text-[16px] font-medium text-gray-700 mb-2">
+                {t("category")}
+              </label>
+              <select
+                className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
+                {...register("destinationType")}
+              >
+                <option value="">{t("select_category")}</option>
+                <option value="beach">{t("beach")}</option>
+                <option value="mountain">{t("mountain")}</option>
+                <option value="relax">{t("relaxation")}</option>
+                <option value="group">{t("group")}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label className="block text-[16px] font-medium text-gray-700">

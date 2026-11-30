@@ -1358,5 +1358,13 @@
   "channels_alerts_active": "Alerte active",
   "channels_alerts_paused": "Alerte oprite",
   "channels_close": "Închide",
-  "channels_connect_hint": "Conectează {{channel}} pentru a primi notificări instant."
+  "channels_connect_hint": "Conectează {{channel}} pentru a primi notificări instant.",
+  "otp_verified_meta_draft": "Cont verificat! Te redirecționăm către cererea ta începută pe Facebook/Instagram.",
+  "meta_lead_draft_label": "Cerere Meta Ads",
+  "meta_incomplete_title": "Cerere începută pe Facebook/Instagram",
+  "meta_incomplete_banner_desc": "Completează destinația, data plecării, numărul de persoane și bugetul pentru a trimite cererea către verificare.",
+  "status_incomplet": "Incomplet",
+  "complete_request_cta": "Finalizează cererea",
+  "meta_draft_completed_notice": "Cererea a fost completată și trimisă spre verificare (In attesa).",
+  "meta_travelers_required": "Adaugă cel puțin un călător (adult sau copil)."
 }

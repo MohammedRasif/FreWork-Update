@@ -1361,5 +1361,13 @@
   "channels_alerts_active": "Оповещения включены",
   "channels_alerts_paused": "Оповещения отключены",
   "channels_close": "Закрыть",
-  "channels_connect_hint": "Подключите {{channel}}, чтобы получать мгновенные уведомления."
+  "channels_connect_hint": "Подключите {{channel}}, чтобы получать мгновенные уведомления.",
+  "otp_verified_meta_draft": "Аккаунт подтверждён! Перенаправляем к вашей заявке из Facebook/Instagram.",
+  "meta_lead_draft_label": "Заявка Meta Ads",
+  "meta_incomplete_title": "Заявка начата в Facebook/Instagram",
+  "meta_incomplete_banner_desc": "Укажите направление, дату вылета, количество путешественников и бюджет, чтобы отправить заявку на проверку.",
+  "status_incomplet": "Не завершена",
+  "complete_request_cta": "Завершить заявку",
+  "meta_draft_completed_notice": "Заявка заполнена и отправлена на модерацию (In attesa).",
+  "meta_travelers_required": "Укажите хотя бы одного путешественника (взрослого или ребёнка)."
 }

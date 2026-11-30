@@ -109,22 +109,30 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-5">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <div className="col-span-2 space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a36f1d]">{t("created_plan")}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a36f1d]">
+              {plan.source === "meta_ads" && plan.is_incomplete
+                ? t("meta_lead_draft_label")
+                : t("created_plan")}
+            </p>
             <h4 className="break-words text-xl font-bold leading-snug tracking-tight text-[#172b43] sm:text-2xl">
-              {plan.location_from} {t("to")} {plan.location_to}
+              {plan.is_incomplete && !plan.location_from && !plan.location_to
+                ? t("meta_incomplete_title")
+                : `${plan.location_from || t("na")} ${t("to")} ${plan.location_to || t("na")}`}
             </h4>
             <p className="text-sm text-[#617082]">
               {t("dates")}:{" "}
               <span className="font-medium text-[#34485c]">
-                {new Date(plan.start_date).toLocaleDateString(i18n.language === "ro" ? "ro-RO" : "ru-RU")} —{" "}
-                {new Date(plan.end_date).toLocaleDateString(i18n.language === "ro" ? "ro-RO" : "ru-RU")}
+                {plan.start_date || plan.end_date
+                  ? `${plan.start_date ? new Date(plan.start_date).toLocaleDateString(i18n.language === "ro" ? "ro-RO" : "ru-RU") : t("na")} — ${plan.end_date ? new Date(plan.end_date).toLocaleDateString(i18n.language === "ro" ? "ro-RO" : "ru-RU") : t("na")}`
+                  : t("na")}
               </span>
             </p>
             <p className="text-sm text-[#617082]">
               <span className="text-sm text-[#617082]">
                 <span className="font-medium">{t("total")}:</span>{" "}
-                {plan.total_members}{" "}
-                {plan.total_members === 1 ? t("person") : t("persons")}
+                {plan.total_members != null && plan.total_members > 0
+                  ? `${plan.total_members} ${plan.total_members === 1 ? t("person") : t("persons")}`
+                  : t("na")}
               </span>
             </p>
 
@@ -148,12 +156,14 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
                 className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${
                   plan.approval_status === "Rifiutato"
                     ? "bg-[#fceceb] text-[#a34b43]"
-                    : plan.approval_status === "In attesa"
+                    : plan.is_incomplete || plan.approval_status === "Incomplet" || plan.approval_status === "In attesa"
                     ? "bg-[#fff4dd] text-[#986919]"
                     : "bg-[#e9f3ed] text-[#397055]"
                 }`}
               >
-                {localizedContent(plan.approval_status, t)}
+                {plan.is_incomplete
+                  ? t("status_incomplet")
+                  : localizedContent(plan.approval_status, t)}
               </span>
             </p>
           </div>
@@ -162,7 +172,9 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
             <div className="flex w-full items-start justify-between gap-3 md:w-auto md:justify-end">
               <div className="flex flex-col md:items-end">
                 <span className="text-xs font-medium text-[#718092]">{t("budget")}</span>
-                <span className="text-xl font-bold text-[#172b43]">€{plan.budget}</span>
+                <span className="text-xl font-bold text-[#172b43]">
+                  {plan.budget != null && plan.budget !== "" ? `€${plan.budget}` : t("na")}
+                </span>
               </div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -171,24 +183,26 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-56 rounded-xl border-[#e9e6e0]" align="end">
-                  <DropdownMenuItem
-                    disabled={updateLoading}
-                    onClick={handlePublishToggle}
-                  >
-                    <CheckCircle size={20} className="mr-2" />
-                    {updateLoading
-                      ? t("updating")
-                      : plan.status === "published"
-                      ? t("unpublish_plan")
-                      : t("publish_plan")}
-                  </DropdownMenuItem>
+                  {!plan.is_incomplete && (
+                    <DropdownMenuItem
+                      disabled={updateLoading}
+                      onClick={handlePublishToggle}
+                    >
+                      <CheckCircle size={20} className="mr-2" />
+                      {updateLoading
+                        ? t("updating")
+                        : plan.status === "published"
+                        ? t("unpublish_plan")
+                        : t("publish_plan")}
+                    </DropdownMenuItem>
+                  )}
                   {/* Modified by takmim: Pass slug and id for reliable backend lookup */}
                   <DropdownMenuItem asChild>
                     <Link
-                      to={`/cont/creeaza-cerere?slug=${plan.slug || ""}&id=${plan.id}`}
+                      to={plan.slug ? `/dashboard/tour-plans/${plan.slug}` : `/cont/creeaza-cerere?slug=${plan.slug || ""}&id=${plan.id}`}
                       state={{ from: "edit", id: plan.id, slug: plan.slug, plan }}
                     >
-                      <Edit size={20} className="mr-2" /> {t("edit")}
+                      <Edit size={20} className="mr-2" /> {plan.is_incomplete ? t("complete_request_cta") : t("edit")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -203,6 +217,15 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {plan.is_incomplete && (
+                <Link
+                  to={plan.slug ? `/dashboard/tour-plans/${plan.slug}` : `/cont/creeaza-cerere?slug=${plan.slug || ""}&id=${plan.id}`}
+                  state={{ from: "edit", id: plan.id, slug: plan.slug, plan }}
+                  className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#c88f2a] px-4 text-sm font-bold text-white transition-colors hover:bg-[#ad751c]"
+                >
+                  {t("complete_request_cta")}
+                </Link>
+              )}
               <Dialog className="">
                 <DialogTrigger asChild>
                   <button type="button" className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[#d8dfe5] bg-white px-4 text-sm font-bold text-[#172b43] transition-colors hover:bg-[#f7f3ec]">{t("view")}</button>

@@ -1,7 +1,7 @@
 import { useForm, Controller } from "react-hook-form";
 import { useEffect, useState } from "react";
 import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, UserRound } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 import flags from "react-phone-number-input/flags";
 import ruLabels from "react-phone-number-input/locale/ru.json";
@@ -73,6 +73,8 @@ function PhoneInputField({ id, control, errors, t, i18n }) {
 function Register() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryEmail = searchParams.get("email");
   const [createUser, { isLoading }] = useCreateUserMutation();
   const [errorMessage, setErrorMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -84,18 +86,23 @@ function Register() {
   const isAgency = watch("userType") === "agency";
 
   useEffect(() => {
-    if (localStorage.getItem("pricing_status") === "agency") setValue("userType", "agency");
+    if (queryEmail) {
+      setValue("email", queryEmail);
+      setValue("userType", "tourist");
+    } else if (localStorage.getItem("pricing_status") === "agency") {
+      setValue("userType", "agency");
+    }
     const pendingPlan = localStorage.getItem("pendingPlan");
     if (pendingPlan) {
       try {
         const parsedPlan = JSON.parse(pendingPlan);
-        if (parsedPlan.email) setValue("email", parsedPlan.email);
+        if (parsedPlan.email && !queryEmail) setValue("email", parsedPlan.email);
         if (parsedPlan.phone_number) setValue("telephone_number", parsedPlan.phone_number);
       } catch (error) {
         console.error("Error parsing pendingPlan:", error);
       }
     }
-  }, [setValue]);
+  }, [queryEmail, setValue]);
 
   useEffect(() => {
     const clearPricingStatus = () => localStorage.removeItem("pricing_status");

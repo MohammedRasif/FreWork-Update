@@ -53,6 +53,7 @@ const legacyPaths = [
   ["/privacy-policy", "/politica-de-confidentialitate"],
   ["/termini-e-condizioni", "/termeni-si-conditii"],
   ["/registrazione", "/inregistrare"],
+  ["/signup", "/inregistrare"],
   ["/login", "/autentificare"],
   ["/registrazione-completata", "/inregistrare-finalizata"],
   ["/verifica-account", "/verificare-cont"],
@@ -154,8 +155,17 @@ export const router = createBrowserRouter([
       { path: "profil", element: <UserProfile /> },
       { path: "creeaza-cerere", element: <CreatePlan /> },
       { path: "modifica-cerere", element: <CreatePlan /> },
+      { path: "modifica-cerere/:slug", element: <CreatePlan /> },
       { path: "notificari", element: <AdminNotification /> },
       { path: "modifica-profil", element: <UserEditProfile /> },
+    ],
+  },
+
+  {
+    path: "/dashboard",
+    element: <PrivateRoute><UserDashboardLayout /></PrivateRoute>,
+    children: [
+      { path: "tour-plans/:slug", element: <CreatePlan /> },
     ],
   },
 

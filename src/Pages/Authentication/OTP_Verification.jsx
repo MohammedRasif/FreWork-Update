@@ -58,11 +58,29 @@ const OTP_Verification = () => {
       localStorage.setItem("name", profile?.name || "");
       localStorage.setItem("user_image", profile?.image_url || "");
       const isAgency = role === "agency";
+      const linkedDrafts = Array.isArray(res.linked_meta_drafts)
+        ? res.linked_meta_drafts.filter(Boolean)
+        : [];
+      const hasMetaDraft = !isAgency && linkedDrafts.length > 0;
       setIsVerified(true);
-      setStatusKey(isAgency ? "otp_verified_agency" : "otp_verified_success");
+      setStatusKey(
+        isAgency
+          ? "otp_verified_agency"
+          : hasMetaDraft
+            ? "otp_verified_meta_draft"
+            : "otp_verified_success",
+      );
       redirectTimer.current = setTimeout(() => {
-        navigate(isAgency ? "/in-asteptare" : "/", { state: { email } });
-      }, 7000);
+        if (isAgency) {
+          navigate("/in-asteptare", { state: { email } });
+        } else if (hasMetaDraft) {
+          navigate(`/dashboard/tour-plans/${linkedDrafts[0]}`, {
+            state: { email, slug: linkedDrafts[0], from: "meta_lead" },
+          });
+        } else {
+          navigate("/", { state: { email } });
+        }
+      }, hasMetaDraft ? 2000 : 7000);
     } catch {
       setErrorKey("otp_verification_failed");
     }
