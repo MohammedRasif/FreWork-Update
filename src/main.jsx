@@ -11,6 +11,7 @@ import "../i18n.js";
 import CookieBanner from "./components/CookieBanner";
 import DynamicTitle from "./routes/DynamicTitle.jsx";
 import NotificationToasts from "./components/NotificationToasts.jsx";
+import MessagingChannelsWidget from "./components/MessagingChannelsWidget.jsx";
 
 const subscribeToRoute = (onChange) => router.subscribe(onChange);
 const getPathname = () => router.state.location.pathname;
@@ -27,6 +28,7 @@ createRoot(document.getElementById("root")).render(
       <RouterProvider router={router} />
       <RouteMetadata />
       <CookieBanner />
+      <MessagingChannelsWidget />
     </Provider>
   </StrictMode>,
 );

@@ -31,7 +31,7 @@ export default function UserProfile() {
     { label: t("age"), value: user.age ? t("years", { count: user.age }) : "" },
     { label: t("gender"), value: user.gender },
     { label: t("language"), value: user.language },
-    { label: t("phone_home"), value: user.phone_personal },
+    { label: t("phone_personal"), value: user.phone_personal },
     { label: t("email_personal"), value: user.email },
   ];
   const addressFields = [

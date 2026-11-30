@@ -1336,5 +1336,21 @@
   "chat_offer_optional_reason": "Motivul refuzului (opțional)",
   "chat_offer_notice_pending": "Răspunsul la ofertă a fost salvat, dar mesajul de confirmare nu a putut fi trimis în chat. Retrimite doar mesajul.",
   "chat_offer_notice_failed": "Nu am putut trimite mesajul de confirmare. Răspunsul la ofertă rămâne salvat.",
-  "chat_offer_review_in_chat": "Vezi oferta în chat"
+  "chat_offer_review_in_chat": "Vezi oferta în chat",
+  "channels_widget_button": "Notificări Telegram și WhatsApp",
+  "channels_widget_title": "Canale de notificare",
+  "channels_widget_subtitle": "Primește alerte instant pe Telegram sau WhatsApp.",
+  "channels_connected": "Conectat",
+  "channels_not_connected": "Neconectat",
+  "channels_active": "Activ",
+  "channels_paused": "Oprit",
+  "channels_connect_telegram": "Conectează Telegram",
+  "channels_connect_whatsapp": "Conectează WhatsApp",
+  "channels_disconnect": "Deconectează",
+  "channels_waiting_verification": "Așteptăm confirmarea... Apasă Start în {{channel}}, apoi verifică statusul.",
+  "channels_refresh_status": "Verifică statusul",
+  "channels_toggle_success": "Preferințele pentru {{channel}} au fost actualizate.",
+  "channels_disconnect_success": "Contul {{channel}} a fost deconectat.",
+  "channels_action_error": "Nu am putut actualiza setările pentru {{channel}}.",
+  "channels_link_error": "Nu am putut genera linkul de conectare pentru {{channel}}."
 }

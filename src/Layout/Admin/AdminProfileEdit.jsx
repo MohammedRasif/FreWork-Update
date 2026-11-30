@@ -249,13 +249,18 @@ const AdminProfileEdit = () => {
             <input
               {...register("phoneNumber", {
                 required: t("phone_required"),
-                pattern: {
-                  value: /^\+?[0-9]{9,15}$/,
-                  message: t("invalid_phone"),
+                validate: (value) => {
+                  const compact = String(value || "").trim().replace(/[\s\-().]/g, "");
+                  const digits = compact.startsWith("+")
+                    ? compact.slice(1)
+                    : compact.startsWith("00")
+                    ? compact.slice(2)
+                    : "";
+                  return /^[1-9]\d{7,14}$/.test(digits) || t("invalid_phone");
                 },
               })}
               type="tel"
-              placeholder="+373 6XXXXXXX"
+              placeholder="+373 69 123 456"
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#DD9E2C]"
             />
             {errors.phoneNumber && (

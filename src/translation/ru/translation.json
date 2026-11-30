@@ -1339,5 +1339,21 @@
   "chat_offer_optional_reason": "Причина отказа (необязательно)",
   "chat_offer_notice_pending": "Ответ на предложение сохранён, но сообщение с подтверждением не удалось отправить в чат. Повторите отправку только сообщения.",
   "chat_offer_notice_failed": "Не удалось отправить сообщение с подтверждением. Ответ на предложение остаётся сохранённым.",
-  "chat_offer_review_in_chat": "Посмотреть предложение в чате"
+  "chat_offer_review_in_chat": "Посмотреть предложение в чате",
+  "channels_widget_button": "Уведомления Telegram и WhatsApp",
+  "channels_widget_title": "Каналы уведомлений",
+  "channels_widget_subtitle": "Получайте мгновенные оповещения в Telegram или WhatsApp.",
+  "channels_connected": "Подключён",
+  "channels_not_connected": "Не подключён",
+  "channels_active": "Активно",
+  "channels_paused": "Отключено",
+  "channels_connect_telegram": "Подключить Telegram",
+  "channels_connect_whatsapp": "Подключить WhatsApp",
+  "channels_disconnect": "Отключить",
+  "channels_waiting_verification": "Ожидаем подтверждения... Нажмите Start в {{channel}}, затем проверьте статус.",
+  "channels_refresh_status": "Проверить статус",
+  "channels_toggle_success": "Настройки уведомлений {{channel}} обновлены.",
+  "channels_disconnect_success": "Аккаунт {{channel}} отключён.",
+  "channels_action_error": "Не удалось обновить настройки для {{channel}}.",
+  "channels_link_error": "Не удалось создать ссылку для подключения {{channel}}."
 }

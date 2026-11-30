@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { useUpdateLanguageMutation } from "@/redux/features/withAuth";
 import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -14,10 +15,16 @@ const languages = [
 
 function useLanguageSelection() {
   const { t, i18n } = useTranslation();
+  const [updateLanguage] = useUpdateLanguageMutation();
   const currentLanguage = (i18n.resolvedLanguage || i18n.language || "ro").split("-")[0];
 
   const selectLanguage = (language) => {
-    if (language !== currentLanguage) i18n.changeLanguage(language);
+    if (language !== currentLanguage) {
+      i18n.changeLanguage(language);
+      if (localStorage.getItem("access_token")) {
+        updateLanguage(language).catch(() => {});
+      }
+    }
   };
 
   return { t, currentLanguage, selectLanguage };

@@ -17,6 +17,7 @@ const OTP_Verification = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const email = location.state?.email || "";
+  const phone = location.state?.phone || "";
   const isPasswordReset = location.state?.to === "/resetare-parola";
   const redirectTimer = useRef(null);
   const [regVerify, { isLoading }] = useOtpVerifyMutation();
@@ -92,6 +93,7 @@ const OTP_Verification = () => {
         <div className="min-w-0 text-sm leading-6 text-[#536477]">
           <p id="otp-delivery-message">{t(isPasswordReset ? "otp_email_sent_reset" : "otp_email_sent_registration")}</p>
           {email && <p className="mt-1 break-all font-bold text-[#172b43]">{email}</p>}
+          {phone && <p className="mt-0.5 break-all font-semibold text-[#34485c]">{phone}</p>}
         </div>
       </div>
 

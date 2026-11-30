@@ -1,7 +1,11 @@
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { useEffect, useState } from "react";
-import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, Phone, UserRound } from "lucide-react";
+import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, UserRound } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
+import flags from "react-phone-number-input/flags";
+import ruLabels from "react-phone-number-input/locale/ru.json";
+import "react-phone-number-input/style.css";
 import { useCreateUserMutation } from "@/redux/features/baseApi";
 import { useTranslation } from "react-i18next";
 import AuthLayout, { authInputClass } from "./AuthLayout";
@@ -9,15 +13,72 @@ import AuthLayout, { authInputClass } from "./AuthLayout";
 const fieldErrorClass = "mt-1.5 text-xs text-[#b3483d]";
 const fieldLabelClass = "mb-2 block text-sm font-semibold text-[#34485c]";
 
+function validatePhone(value, t) {
+  if (!value || typeof value !== "string" || !value.trim()) {
+    return t("phone_required");
+  }
+  return isValidPhoneNumber(value) ? true : t("invalid_phone");
+}
+
+function PhoneInputField({ id, control, errors, t, i18n }) {
+  return (
+    <div>
+      <label htmlFor={id} className={fieldLabelClass}>
+        {t("telephone_number")}
+      </label>
+      <Controller
+        name="telephone_number"
+        control={control}
+        rules={{
+          validate: (val) => validatePhone(val, t),
+        }}
+        render={({ field: { onChange, value, ref } }) => (
+          <div
+            className={`relative flex h-12 w-full items-center rounded-xl border bg-[#fafbfc] px-3.5 transition-colors focus-within:border-[#bd8525] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#e5ad42]/20 ${
+              errors.telephone_number
+                ? "border-[#b3483d] focus-within:border-[#b3483d] focus-within:ring-[#b3483d]/20"
+                : "border-[#dce2e8]"
+            }`}
+          >
+            <PhoneInput
+              id={id}
+              ref={ref}
+              international
+              defaultCountry="MD"
+              flags={flags}
+              value={value || ""}
+              onChange={(val) => onChange(val || "")}
+              placeholder="+373 69 123 456"
+              labels={i18n.language === "ru" ? ruLabels : undefined}
+              countrySelectProps={{
+                className: "PhoneInputCountrySelect [color-scheme:light] bg-white text-[#172b43]",
+                style: { colorScheme: "light", backgroundColor: "#ffffff", color: "#172b43" },
+              }}
+              aria-invalid={!!errors.telephone_number}
+              aria-describedby={errors.telephone_number ? `${id}-error` : undefined}
+              className="flex w-full items-center gap-2 [&_.PhoneInputCountry]:flex [&_.PhoneInputCountry]:items-center [&_.PhoneInputCountry]:gap-1.5 [&_.PhoneInputCountryIcon]:h-4 [&_.PhoneInputCountryIcon]:w-6 [&_.PhoneInputCountryIcon]:overflow-hidden [&_.PhoneInputCountryIcon]:rounded-sm [&_.PhoneInputCountryIcon]:shadow-sm [&_.PhoneInputCountrySelectArrow]:border-b-[#7c8b9a] [&_.PhoneInputCountrySelectArrow]:border-r-[#7c8b9a] [&_.PhoneInputCountrySelect]:[color-scheme:light] [&_.PhoneInputCountrySelect]:bg-white [&_.PhoneInputCountrySelect]:text-[#172b43] [&_.PhoneInputCountrySelect_option]:[color-scheme:light] [&_.PhoneInputCountrySelect_option]:bg-white [&_.PhoneInputCountrySelect_option]:text-[#172b43] [&_.PhoneInputInput]:h-full [&_.PhoneInputInput]:w-full [&_.PhoneInputInput]:min-w-0 [&_.PhoneInputInput]:border-none [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:text-sm [&_.PhoneInputInput]:font-normal [&_.PhoneInputInput]:text-[#172b43] [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:placeholder:text-[#96a2af]"
+            />
+          </div>
+        )}
+      />
+      {errors.telephone_number && (
+        <p id={`${id}-error`} role="alert" className={fieldErrorClass}>
+          {errors.telephone_number.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Register() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [createUser, { isLoading }] = useCreateUserMutation();
   const [errorMessage, setErrorMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const { register, handleSubmit, formState: { errors }, watch, setValue } = useForm({
-    defaultValues: { userType: "tourist", agency_name: "", telephone_number: "+373", idno: "" },
+  const { register, control, handleSubmit, formState: { errors }, watch, setValue } = useForm({
+    defaultValues: { userType: "tourist", agency_name: "", telephone_number: "", idno: "" },
   });
   const password = watch("password");
   const isAgency = watch("userType") === "agency";
@@ -29,6 +90,7 @@ function Register() {
       try {
         const parsedPlan = JSON.parse(pendingPlan);
         if (parsedPlan.email) setValue("email", parsedPlan.email);
+        if (parsedPlan.phone_number) setValue("telephone_number", parsedPlan.phone_number);
       } catch (error) {
         console.error("Error parsing pendingPlan:", error);
       }
@@ -50,20 +112,20 @@ function Register() {
         email: data.email,
         role: data.userType,
         password: data.password,
+        telephone_number: data.telephone_number,
         invitation_code: data.invitationCode || undefined,
       };
       if (data.userType === "agency") {
         payload.agency_name = data.agency_name;
-        payload.telephone_number = data.telephone_number;
         payload.vat_id = data.idno || undefined;
       }
       localStorage.setItem("userType", data.userType);
       localStorage.setItem("userEmail", data.email);
       await createUser(payload).unwrap();
       localStorage.removeItem("pricing_status");
-      navigate("/verificare-otp", { state: { email: data.email, from: "register" } });
+      navigate("/verificare-otp", { state: { email: data.email, phone: data.telephone_number, from: "register" } });
     } catch (error) {
-      const message = error?.data?.error;
+      const message = error?.data?.error || error?.data?.message;
       setErrorMessage(typeof message === "string" ? message : t("registration_error"));
     }
   };
@@ -96,6 +158,10 @@ function Register() {
           {errors.email && <p id="register-email-error" role="alert" className={fieldErrorClass}>{errors.email.message}</p>}
         </div>
 
+        {!isAgency && (
+          <PhoneInputField id="register-phone-tourist" control={control} errors={errors} t={t} i18n={i18n} />
+        )}
+
         {isAgency && <div className="grid gap-5 sm:grid-cols-2">
           <div className="min-w-0">
             <label htmlFor="register-agency" className={fieldLabelClass}>{t("agency_name")}</label>
@@ -103,8 +169,7 @@ function Register() {
             {errors.agency_name && <p role="alert" className={fieldErrorClass}>{errors.agency_name.message}</p>}
           </div>
           <div className="min-w-0">
-            <label htmlFor="register-phone" className={fieldLabelClass}>{t("telephone_number")}</label>
-            <div className="relative"><Phone size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#97a4b0]" aria-hidden="true" /><input id="register-phone" type="tel" autoComplete="tel" placeholder={t("enter_phone_number")} className={`${authInputClass} pl-11`} {...register("telephone_number")} /></div>
+            <PhoneInputField id="register-phone-agency" control={control} errors={errors} t={t} i18n={i18n} />
           </div>
           <div className="sm:col-span-2">
             <label htmlFor="register-idno" className={fieldLabelClass}>{t("idno_label")}</label>

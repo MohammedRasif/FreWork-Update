@@ -186,6 +186,7 @@ text-align: center;
   --color-sidebar-ring: var(--sidebar-ring);
 }
 :root {
+  color-scheme: light;
   --radius: 0.5rem;
   --background: oklch(0.975 0.005 240);
   --foreground: oklch(0.37 0.025 240);
@@ -227,6 +228,7 @@ text-align: center;
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -264,6 +266,34 @@ text-align: center;
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+select,
+option {
+  color-scheme: light;
+  background-color: #ffffff;
+  color: #172b43;
+}
+
+.dark select,
+.dark option {
+  color-scheme: dark;
+  background-color: #1e293b;
+  color: #f8fafc;
+}
+
+.PhoneInputCountrySelect,
+.PhoneInputCountrySelect option {
+  color-scheme: light !important;
+  background-color: #ffffff !important;
+  color: #172b43 !important;
+}
+
+.dark .PhoneInputCountrySelect,
+.dark .PhoneInputCountrySelect option {
+  color-scheme: dark !important;
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
 }
 
 @layer base {

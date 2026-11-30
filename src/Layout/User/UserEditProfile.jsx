@@ -97,6 +97,19 @@ function UserEditProfile() {
       return;
     }
 
+    if (formData.phonePersonal) {
+      const compactPhone = String(formData.phonePersonal).trim().replace(/[\s\-().]/g, "");
+      const digits = compactPhone.startsWith("+")
+        ? compactPhone.slice(1)
+        : compactPhone.startsWith("00")
+        ? compactPhone.slice(2)
+        : "";
+      if (!/^[1-9]\d{7,14}$/.test(digits)) {
+        toast.error(t("invalid_phone"), { position: "top-right", autoClose: 3000 });
+        return;
+      }
+    }
+
     const payload = new FormData();
     payload.append("first_name", formData.firstName);
     payload.append("last_name", formData.lastName);
@@ -202,7 +215,7 @@ function UserEditProfile() {
               value={formData.phonePersonal}
               onChange={handleChange}
               className="w-full p-2 border rounded bg-white text-sm sm:text-base lg:text-base focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
-              placeholder={t("enter_here")}
+              placeholder="+373 69 123 456"
             />
           </div>
 

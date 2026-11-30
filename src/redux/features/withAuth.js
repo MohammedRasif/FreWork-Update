@@ -87,6 +87,8 @@ export const sqQuery = createApi({
     "createPlanOne",
     "updatePlan",
     "final",
+    "TelegramStatus",
+    "WhatsappStatus",
   ],
 
   endpoints: (builder) => ({
@@ -95,6 +97,14 @@ export const sqQuery = createApi({
         url: "/auth/change-password/",
         method: "POST",
         body: data,
+      }),
+      invalidatesTags: ["UserProfile"],
+    }),
+    updateLanguage: builder.mutation({
+      query: (language) => ({
+        url: "/auth/language/",
+        method: "PATCH",
+        body: { language },
       }),
       invalidatesTags: ["UserProfile"],
     }),
@@ -297,6 +307,58 @@ export const sqQuery = createApi({
     showUserInpormation: builder.query({
       query: () => "/auth/user_profile/",
       providesTags: ["UserProfile"],
+    }),
+    // Telegram & WhatsApp notification channels
+    getTelegramStatus: builder.query({
+      query: () => "/auth/telegram/status/",
+      providesTags: ["TelegramStatus", "UserProfile"],
+    }),
+    generateTelegramLink: builder.mutation({
+      query: () => ({
+        url: "/auth/telegram/generate-link/",
+        method: "POST",
+      }),
+    }),
+    toggleTelegramNotifications: builder.mutation({
+      query: (body = {}) => ({
+        url: "/auth/telegram/toggle/",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["TelegramStatus", "UserProfile"],
+    }),
+    disconnectTelegram: builder.mutation({
+      query: () => ({
+        url: "/auth/telegram/disconnect/",
+        method: "POST",
+      }),
+      invalidatesTags: ["TelegramStatus", "UserProfile"],
+    }),
+    getWhatsappStatus: builder.query({
+      query: () => "/auth/whatsapp/status/",
+      providesTags: ["WhatsappStatus", "UserProfile"],
+    }),
+    generateWhatsappLink: builder.mutation({
+      query: (body = {}) => ({
+        url: "/auth/whatsapp/generate-link/",
+        method: "POST",
+        body,
+      }),
+    }),
+    toggleWhatsappNotifications: builder.mutation({
+      query: (body = {}) => ({
+        url: "/auth/whatsapp/toggle/",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["WhatsappStatus", "UserProfile"],
+    }),
+    disconnectWhatsapp: builder.mutation({
+      query: () => ({
+        url: "/auth/whatsapp/disconnect/",
+        method: "POST",
+      }),
+      invalidatesTags: ["WhatsappStatus", "UserProfile"],
     }),
     // all about discount
     askForDiscount: builder.mutation({
@@ -516,6 +578,15 @@ export const {
   useGetChatHsitoryQuery,
   // show user information
   useShowUserInpormationQuery,
+  // Telegram & WhatsApp channels
+  useGetTelegramStatusQuery,
+  useGenerateTelegramLinkMutation,
+  useToggleTelegramNotificationsMutation,
+  useDisconnectTelegramMutation,
+  useGetWhatsappStatusQuery,
+  useGenerateWhatsappLinkMutation,
+  useToggleWhatsappNotificationsMutation,
+  useDisconnectWhatsappMutation,
   // discount
   useAskForDiscountMutation,
   useOfferDiscountMutation,
@@ -524,6 +595,7 @@ export const {
 
   // change password
   useChangePasswordMutation,
+  useUpdateLanguageMutation,
 
   // delete publish
   useDeletePublishPlanMutation,
