@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ExternalLink, Loader2, MessageCircle, RefreshCw, X } from "lucide-react";
+import { Bell, Loader2, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import toast from "react-hot-toast";
+import { toast } from "react-toastify";
 import { router } from "@/routes/routes.jsx";
 import {
   useDisconnectTelegramMutation,
@@ -30,15 +30,32 @@ function getHasToken() {
   return Boolean(localStorage.getItem("access_token"));
 }
 
-function getStatusDotClass(verified, enabled) {
-  if (!verified) return "bg-[#94a3b8]";
-  return enabled ? "bg-[#22c55e]" : "bg-[#f59e0b]";
+function getStatusMeta(verified, enabled, t) {
+  if (!verified) {
+    return {
+      label: t("channels_not_connected"),
+      dotClass: "bg-[#94a3b8]",
+      badgeClass: "bg-[#f1f5f9] text-[#64748b]",
+    };
+  }
+  if (enabled) {
+    return {
+      label: t("channels_active"),
+      dotClass: "bg-[#22c55e]",
+      badgeClass: "bg-[#dcfce7] text-[#15803d]",
+    };
+  }
+  return {
+    label: t("channels_paused"),
+    dotClass: "bg-[#f59e0b]",
+    badgeClass: "bg-[#fef3c7] text-[#b45309]",
+  };
 }
 
-function TelegramIcon({ className = "h-6 w-6" }) {
+function TelegramIcon({ className = "h-[22px] w-[22px]" }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 0 0-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z" />
+      <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
     </svg>
   );
 }
@@ -46,8 +63,191 @@ function TelegramIcon({ className = "h-6 w-6" }) {
 function WhatsAppIcon({ className = "h-6 w-6" }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.79 14.01c-.24.68-1.42 1.3-1.96 1.38-.51.08-1.15.11-1.86-.12-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.28-5.06-4.48-.15-.2-1.21-1.61-1.21-3.07 0-1.46.76-2.18 1.03-2.48.27-.3.59-.37.79-.37.2 0 .4.01.57.01.18.01.43-.07.67.51.24.59.83 2.03.9 2.18.07.15.12.33.02.53-.1.2-.15.33-.3.51-.15.18-.31.4-.44.53-.15.15-.3.31-.13.61.17.3.77 1.27 1.65 2.06 1.14 1.01 2.09 1.33 2.39 1.48.3.15.48.12.66-.07.18-.2.76-.88.96-1.18.2-.3.4-.25.67-.15.27.1 1.74.82 2.04.97.3.15.5.22.57.35.08.13.08.73-.16 1.41z" />
+      <path d="M12.03 2C6.5 2 2 6.48 2 12c0 1.97.57 3.81 1.56 5.36L2 22l4.79-1.52A9.96 9.96 0 0012.03 22C17.55 22 22 17.52 22 12S17.55 2 12.03 2zm5.5 14.12c-.23.65-1.36 1.24-1.88 1.31-.49.07-1.12.1-1.81-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.19-1.18-1.57-1.18-2.99s.75-2.12 1.01-2.41c.27-.29.58-.36.77-.36h.56c.18 0 .42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.15.17-.31.38-.44.51-.15.14-.3.3-.13.59.17.29.76 1.25 1.63 2.03 1.12 1 2.07 1.31 2.36 1.46.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.15.27.1 1.69.8 1.98.94.29.15.49.22.56.34.07.12.07.7-.16 1.35z" />
     </svg>
+  );
+}
+
+const CHANNEL_ORDER = ["whatsapp", "telegram"];
+
+const CHANNEL_META = {
+  whatsapp: {
+    key: "whatsapp",
+    label: "WhatsApp",
+    Icon: WhatsAppIcon,
+    fabIconClass: "h-6 w-6",
+    popoverIconClass: "h-4 w-4",
+    ctaIconClass: "h-4 w-4 shrink-0",
+    fabBgClass: "bg-[#25D366] shadow-[0_8px_24px_rgba(37,211,102,0.34)] focus-visible:outline-[#25D366]",
+    badgeBgClass: "bg-[#25D366]",
+    ctaClass:
+      "bg-[#25D366] hover:bg-[#1da851] shadow-[0_6px_16px_rgba(37,211,102,0.28)] focus-visible:outline-[#25D366]",
+    switchOnClass: "bg-[#25D366] focus-visible:outline-[#25D366]",
+    connectTranslationKey: "channels_connect_whatsapp",
+  },
+  telegram: {
+    key: "telegram",
+    label: "Telegram",
+    Icon: TelegramIcon,
+    fabIconClass: "h-[22px] w-[22px]",
+    popoverIconClass: "h-[15px] w-[15px]",
+    ctaIconClass: "h-[15px] w-[15px] shrink-0",
+    fabBgClass: "bg-[#229ED9] shadow-[0_8px_24px_rgba(34,158,217,0.34)] focus-visible:outline-[#229ED9]",
+    badgeBgClass: "bg-[#229ED9]",
+    ctaClass:
+      "bg-[#229ED9] hover:bg-[#1a86ba] shadow-[0_6px_16px_rgba(34,158,217,0.28)] focus-visible:outline-[#229ED9]",
+    switchOnClass: "bg-[#229ED9] focus-visible:outline-[#229ED9]",
+    connectTranslationKey: "channels_connect_telegram",
+  },
+};
+
+function ChannelPopoverContent({
+  channelConfig,
+  isAwaitingVerification,
+  onConnect,
+  onToggle,
+  onDisconnect,
+  onClose,
+  t,
+}) {
+  const Icon = channelConfig.Icon;
+  const statusMeta = getStatusMeta(channelConfig.verified, channelConfig.enabled, t);
+
+  return (
+    <div className="animate-in fade-in duration-150 motion-reduce:animate-none">
+      {/* Header: Icon + Name + Status Pill */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div
+            className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full text-white ${channelConfig.badgeBgClass}`}
+          >
+            <Icon className={channelConfig.popoverIconClass} />
+          </div>
+          <h3 className="truncate text-sm font-bold text-[#172b43]">{channelConfig.label}</h3>
+        </div>
+
+        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}>
+          <span>{statusMeta.label}</span>
+        </span>
+      </div>
+
+      <div className="mt-3 border-t border-[#f1f5f9] pt-3">
+        {channelConfig.verified ? (
+          <>
+            {channelConfig.identity && (
+              <p className="mb-2.5 truncate text-xs text-[#64748b]">
+                <span>{t("channels_connected_prefix")}</span>{" "}
+                <span className="font-semibold text-[#172b43]">{channelConfig.identity}</span>
+              </p>
+            )}
+
+            {/* Toggle Switch Card */}
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#eef2f6] bg-[#f8fafc] px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#172b43]">
+                  <span>{t("channels_notifications_label")}</span>
+                </p>
+                <p className="text-[11px] text-[#64748b]">
+                  {channelConfig.isStatusLoading ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                      <span>...</span>
+                    </span>
+                  ) : (
+                    <span>{channelConfig.enabled ? t("channels_alerts_active") : t("channels_alerts_paused")}</span>
+                  )}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={channelConfig.enabled}
+                aria-label={`${channelConfig.label}: ${channelConfig.enabled ? t("channels_active") : t("channels_paused")}`}
+                disabled={channelConfig.isMutating || channelConfig.isStatusLoading}
+                onClick={() => onToggle(channelConfig.key, !channelConfig.enabled)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  channelConfig.enabled
+                    ? channelConfig.switchOnClass
+                    : "bg-[#cbd5e1] focus-visible:outline-[#172b43]"
+                }`}
+              >
+                <span
+                  className={`inline-block h-[18px] w-[18px] transform rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    channelConfig.enabled ? "translate-x-[23px]" : "translate-x-[3px]"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Footer: Close & Disconnect */}
+            <div className="mt-3 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={onClose}
+                className="cursor-pointer text-xs font-medium text-[#64748b] transition-colors hover:text-[#172b43]"
+              >
+                <span>{t("channels_close")}</span>
+              </button>
+              <button
+                type="button"
+                disabled={channelConfig.isMutating}
+                onClick={() => onDisconnect(channelConfig.key)}
+                className="cursor-pointer text-xs font-semibold text-[#dc2626] transition-colors hover:underline disabled:opacity-50"
+              >
+                <span>{t("channels_disconnect")}</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mb-3 text-xs leading-relaxed text-[#64748b]">
+              <span>{t("channels_connect_hint", { channel: channelConfig.label })}</span>
+            </p>
+
+            <button
+              type="button"
+              disabled={channelConfig.isMutating}
+              onClick={() => onConnect(channelConfig.key)}
+              className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white transition-all duration-150 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 ${channelConfig.ctaClass}`}
+            >
+              {channelConfig.isMutating ? (
+                <Loader2 size={15} className="shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <Icon className={channelConfig.ctaIconClass} />
+              )}
+              <span>{channelConfig.connectLabel}</span>
+            </button>
+
+            {isAwaitingVerification && (
+              <div className="mt-2.5 rounded-lg border border-[#ead9b7] bg-[#fffaf0] px-2.5 py-2 text-[11px] leading-4 text-[#6d5120]">
+                <p>
+                  <span>{t("channels_waiting_verification", { channel: channelConfig.label })}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={channelConfig.onRefresh}
+                  className="mt-1.5 inline-flex cursor-pointer items-center gap-1 font-semibold text-[#9b6b22] hover:underline"
+                >
+                  <RefreshCw size={11} aria-hidden="true" />
+                  <span>{t("channels_refresh_status")}</span>
+                </button>
+              </div>
+            )}
+
+            <div className="mt-3 flex items-center justify-start">
+              <button
+                type="button"
+                onClick={onClose}
+                className="cursor-pointer text-xs font-medium text-[#64748b] transition-colors hover:text-[#172b43]"
+              >
+                <span>{t("channels_close")}</span>
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -55,9 +255,14 @@ export default function MessagingChannelsWidget() {
   const { t, i18n } = useTranslation();
   const hasToken = useSyncExternalStore(subscribeAuth, getHasToken, () => false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [activeChannel, setActiveChannel] = useState(null);
-  const [awaitingChannel, setAwaitingChannel] = useState(null);
+  const [popoverState, setPopoverState] = useState({ active: null, displayed: null });
+  const [awaitingChannels, setAwaitingChannels] = useState({ telegram: false, whatsapp: false });
   const containerRef = useRef(null);
+  const mainButtonRef = useRef(null);
+  const channelButtonRefs = useRef({});
+
+  const activeChannel = popoverState.active;
+  const displayedChannel = popoverState.displayed;
 
   const {
     data: userProfile,
@@ -70,7 +275,7 @@ export default function MessagingChannelsWidget() {
     refetch: refetchTelegram,
   } = useGetTelegramStatusQuery(undefined, {
     skip: !hasToken || (!isMenuOpen && activeChannel !== "telegram"),
-    pollingInterval: activeChannel === "telegram" && awaitingChannel === "telegram" ? 3000 : 0,
+    pollingInterval: activeChannel === "telegram" && awaitingChannels.telegram ? 3000 : 0,
   });
 
   const {
@@ -79,7 +284,7 @@ export default function MessagingChannelsWidget() {
     refetch: refetchWhatsapp,
   } = useGetWhatsappStatusQuery(undefined, {
     skip: !hasToken || (!isMenuOpen && activeChannel !== "whatsapp"),
-    pollingInterval: activeChannel === "whatsapp" && awaitingChannel === "whatsapp" ? 3000 : 0,
+    pollingInterval: activeChannel === "whatsapp" && awaitingChannels.whatsapp ? 3000 : 0,
   });
 
   const [generateTelegramLink, { isLoading: isGenTg }] = useGenerateTelegramLinkMutation();
@@ -96,25 +301,40 @@ export default function MessagingChannelsWidget() {
   const whatsappVerified = Boolean(
     whatsappStatus?.whatsapp_verified ?? userProfile?.whatsapp_verified,
   );
-  const telegramEnabled = Boolean(telegramStatus?.telegram_notifications_enabled);
-  const whatsappEnabled = Boolean(whatsappStatus?.whatsapp_notifications_enabled);
+  const telegramEnabled = Boolean(
+    telegramStatus?.telegram_notifications_enabled ?? userProfile?.telegram_notifications_enabled,
+  );
+  const whatsappEnabled = Boolean(
+    whatsappStatus?.whatsapp_notifications_enabled ?? userProfile?.whatsapp_notifications_enabled,
+  );
 
   useEffect(() => {
-    if (awaitingChannel === "telegram" && telegramVerified) {
-      setAwaitingChannel(null);
-    }
-    if (awaitingChannel === "whatsapp" && whatsappVerified) {
-      setAwaitingChannel(null);
-    }
-  }, [awaitingChannel, telegramVerified, whatsappVerified]);
+    setAwaitingChannels((prev) => {
+      if ((!prev.telegram || !telegramVerified) && (!prev.whatsapp || !whatsappVerified)) {
+        return prev;
+      }
+      return {
+        telegram: prev.telegram && !telegramVerified,
+        whatsapp: prev.whatsapp && !whatsappVerified,
+      };
+    });
+  }, [telegramVerified, whatsappVerified]);
 
   useEffect(() => {
     if (!hasToken) {
       setIsMenuOpen(false);
-      setActiveChannel(null);
-      setAwaitingChannel(null);
+      setPopoverState({ active: null, displayed: null });
+      setAwaitingChannels({ telegram: false, whatsapp: false });
     }
   }, [hasToken]);
+
+  useEffect(() => {
+    if (activeChannel !== null || displayedChannel === null) return undefined;
+    const timer = setTimeout(() => {
+      setPopoverState((prev) => (prev.active === null ? { active: null, displayed: null } : prev));
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [activeChannel, displayedChannel]);
 
   useEffect(() => {
     if (!isMenuOpen && !activeChannel) return undefined;
@@ -122,15 +342,18 @@ export default function MessagingChannelsWidget() {
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         if (activeChannel) {
-          setActiveChannel(null);
+          const targetButton = channelButtonRefs.current[activeChannel];
+          setPopoverState((prev) => ({ active: null, displayed: prev.displayed }));
+          targetButton?.focus();
         } else {
           setIsMenuOpen(false);
+          mainButtonRef.current?.focus();
         }
       }
     };
     const handleClickOutside = (event) => {
       if (containerRef.current && !containerRef.current.contains(event.target)) {
-        setActiveChannel(null);
+        setPopoverState((prev) => ({ active: null, displayed: prev.displayed }));
         setIsMenuOpen(false);
       }
     };
@@ -150,9 +373,15 @@ export default function MessagingChannelsWidget() {
   const chosenLanguage = i18n.language?.startsWith("ru") ? "ru" : "ro";
   const hasAnyVerified = telegramVerified || whatsappVerified;
 
+  const closePopover = () => {
+    const targetButton = activeChannel ? channelButtonRefs.current[activeChannel] : null;
+    setPopoverState((prev) => ({ active: null, displayed: prev.displayed }));
+    targetButton?.focus();
+  };
+
   const handleMainToggle = () => {
     if (isMenuOpen) {
-      setActiveChannel(null);
+      setPopoverState((prev) => ({ active: null, displayed: prev.displayed }));
       setIsMenuOpen(false);
     } else {
       setIsMenuOpen(true);
@@ -160,11 +389,15 @@ export default function MessagingChannelsWidget() {
   };
 
   const handleSelectChannel = (channel) => {
-    setActiveChannel((prev) => (prev === channel ? null : channel));
+    setPopoverState((prev) =>
+      prev.active === channel
+        ? { active: null, displayed: prev.displayed }
+        : { active: channel, displayed: channel },
+    );
   };
 
   const handleConnect = async (channel) => {
-    const label = channel === "telegram" ? "Telegram" : "WhatsApp";
+    const label = CHANNEL_META[channel].label;
     try {
       const res =
         channel === "telegram"
@@ -172,7 +405,7 @@ export default function MessagingChannelsWidget() {
           : await generateWhatsappLink({}).unwrap();
       if (res?.url) {
         window.open(res.url, "_blank", "noopener,noreferrer");
-        setAwaitingChannel(channel);
+        setAwaitingChannels((prev) => ({ ...prev, [channel]: true }));
       }
     } catch (err) {
       const msg = err?.data?.error || err?.data?.message;
@@ -181,7 +414,7 @@ export default function MessagingChannelsWidget() {
   };
 
   const handleToggle = async (channel, nextEnabled) => {
-    const label = channel === "telegram" ? "Telegram" : "WhatsApp";
+    const label = CHANNEL_META[channel].label;
     try {
       if (channel === "telegram") {
         await toggleTelegram({ enabled: nextEnabled, chosen_language: chosenLanguage }).unwrap();
@@ -196,7 +429,7 @@ export default function MessagingChannelsWidget() {
   };
 
   const handleDisconnect = async (channel) => {
-    const label = channel === "telegram" ? "Telegram" : "WhatsApp";
+    const label = CHANNEL_META[channel].label;
     try {
       if (channel === "telegram") {
         await disconnectTelegram().unwrap();
@@ -210,256 +443,158 @@ export default function MessagingChannelsWidget() {
     }
   };
 
-  const channelConfig =
-    activeChannel === "telegram"
-      ? {
-          key: "telegram",
-          label: "Telegram",
-          icon: <TelegramIcon className="h-4 w-4" />,
-          iconBgClass: "bg-[#229ED9]",
-          verified: telegramVerified,
-          enabled: telegramEnabled,
-          identity: telegramStatus?.telegram_username
-            ? `@${telegramStatus.telegram_username.replace(/^@/, "")}`
-            : "",
-          isStatusLoading: isTelegramLoading,
-          isMutating: isGenTg || isToggleTg || isDiscTg,
-          connectLabel: t("channels_connect_telegram"),
-          onRefresh: refetchTelegram,
-        }
-      : activeChannel === "whatsapp"
-        ? {
-            key: "whatsapp",
-            label: "WhatsApp",
-            icon: <WhatsAppIcon className="h-4 w-4" />,
-            iconBgClass: "bg-[#25D366]",
-            verified: whatsappVerified,
-            enabled: whatsappEnabled,
-            identity: whatsappStatus?.whatsapp_phone_number || "",
-            isStatusLoading: isWhatsappLoading,
-            isMutating: isGenWa || isToggleWa || isDiscWa,
-            connectLabel: t("channels_connect_whatsapp"),
-            onRefresh: refetchWhatsapp,
-          }
-        : null;
+  const channelData = {
+    telegram: {
+      ...CHANNEL_META.telegram,
+      verified: telegramVerified,
+      enabled: telegramEnabled,
+      identity: telegramStatus?.telegram_username
+        ? `@${telegramStatus.telegram_username.replace(/^@/, "")}`
+        : "",
+      isStatusLoading: isTelegramLoading,
+      isMutating: isGenTg || isToggleTg || isDiscTg,
+      connectLabel: t(CHANNEL_META.telegram.connectTranslationKey),
+      onRefresh: refetchTelegram,
+    },
+    whatsapp: {
+      ...CHANNEL_META.whatsapp,
+      verified: whatsappVerified,
+      enabled: whatsappEnabled,
+      identity: whatsappStatus?.whatsapp_phone_number || "",
+      isStatusLoading: isWhatsappLoading,
+      isMutating: isGenWa || isToggleWa || isDiscWa,
+      connectLabel: t(CHANNEL_META.whatsapp.connectTranslationKey),
+      onRefresh: refetchWhatsapp,
+    },
+  };
+
+  const popoverChannelKey = activeChannel ?? displayedChannel;
+  const channelConfig = popoverChannelKey ? channelData[popoverChannelKey] : null;
+  const isPopoverVisible = Boolean(isMenuOpen && activeChannel);
 
   return (
     <div ref={containerRef} className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
-      {/* Compact Popover positioned beside the vertical speed-dial stack */}
-      {channelConfig && (
-        <div
-          role="dialog"
-          aria-label={channelConfig.label}
-          className="mb-3 w-[calc(100vw-2.5rem)] max-w-[290px] rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-[0_18px_45px_rgba(15,23,42,0.14)] sm:absolute sm:bottom-0 sm:right-16 sm:mb-0"
-        >
-          {/* Header: Icon + Name + Status Pill */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <div
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white ${channelConfig.iconBgClass}`}
-              >
-                {channelConfig.icon}
-              </div>
-              <h3 className="truncate text-sm font-bold text-[#172b43]">{channelConfig.label}</h3>
-            </div>
-
-            <span
-              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                !channelConfig.verified
-                  ? "bg-[#f1f5f9] text-[#64748b]"
-                  : channelConfig.enabled
-                    ? "bg-[#dcfce7] text-[#15803d]"
-                    : "bg-[#fef3c7] text-[#b45309]"
-              }`}
-            >
-              {!channelConfig.verified
-                ? t("channels_not_connected")
-                : channelConfig.enabled
-                  ? t("channels_active")
-                  : t("channels_paused")}
-            </span>
-          </div>
-
-          <div className="mt-3 border-t border-[#f1f5f9] pt-3">
-            {channelConfig.verified ? (
-              <>
-                {channelConfig.identity && (
-                  <p className="mb-2.5 truncate text-xs text-[#64748b]">
-                    {t("channels_connected_prefix")}{" "}
-                    <span className="font-semibold text-[#172b43]">{channelConfig.identity}</span>
-                  </p>
-                )}
-
-                {/* Toggle Switch Card */}
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-[#eef2f6] bg-[#f8fafc] px-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#172b43]">
-                      {t("channels_notifications_label")}
-                    </p>
-                    <p className="text-[11px] text-[#64748b]">
-                      {channelConfig.isStatusLoading ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Loader2 size={11} className="animate-spin" aria-hidden="true" />
-                          ...
-                        </span>
-                      ) : channelConfig.enabled ? (
-                        t("channels_alerts_active")
-                      ) : (
-                        t("channels_alerts_paused")
-                      )}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={channelConfig.enabled}
-                    aria-label={`${channelConfig.label}: ${channelConfig.enabled ? t("channels_active") : t("channels_paused")}`}
-                    disabled={channelConfig.isMutating || channelConfig.isStatusLoading}
-                    onClick={() => handleToggle(channelConfig.key, !channelConfig.enabled)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22c55e] disabled:cursor-not-allowed disabled:opacity-60 ${
-                      channelConfig.enabled ? "bg-[#22c55e]" : "bg-[#cbd5e1]"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                        channelConfig.enabled ? "translate-x-6" : "translate-x-1"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* Footer: Close & Disconnect */}
-                <div className="mt-3 flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setActiveChannel(null)}
-                    className="cursor-pointer text-xs font-medium text-[#64748b] transition-colors hover:text-[#172b43]"
-                  >
-                    {t("channels_close")}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={channelConfig.isMutating}
-                    onClick={() => handleDisconnect(channelConfig.key)}
-                    className="cursor-pointer text-xs font-semibold text-[#dc2626] transition-colors hover:underline disabled:opacity-50"
-                  >
-                    {t("channels_disconnect")}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="mb-3 text-xs leading-relaxed text-[#64748b]">
-                  {t("channels_connect_hint", { channel: channelConfig.label })}
-                </p>
-
-                <button
-                  type="button"
-                  disabled={channelConfig.isMutating}
-                  onClick={() => handleConnect(channelConfig.key)}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#172b43] px-3 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#233d5c] disabled:cursor-wait disabled:opacity-70"
-                >
-                  {channelConfig.isMutating ? (
-                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <ExternalLink size={14} aria-hidden="true" />
-                  )}
-                  {channelConfig.connectLabel}
-                </button>
-
-                {awaitingChannel === channelConfig.key && (
-                  <div className="mt-2.5 rounded-lg border border-[#ead9b7] bg-[#fffaf0] px-2.5 py-2 text-[11px] leading-4 text-[#6d5120]">
-                    <p>{t("channels_waiting_verification", { channel: channelConfig.label })}</p>
-                    <button
-                      type="button"
-                      onClick={channelConfig.onRefresh}
-                      className="mt-1.5 inline-flex items-center gap-1 font-semibold text-[#9b6b22] hover:underline"
-                    >
-                      <RefreshCw size={11} aria-hidden="true" />
-                      {t("channels_refresh_status")}
-                    </button>
-                  </div>
-                )}
-
-                <div className="mt-3 flex items-center justify-start">
-                  <button
-                    type="button"
-                    onClick={() => setActiveChannel(null)}
-                    className="cursor-pointer text-xs font-medium text-[#64748b] transition-colors hover:text-[#172b43]"
-                  >
-                    {t("channels_close")}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Compact Popover anchored left of the floating icons (above stack on narrow mobile) */}
+      <div
+        role="dialog"
+        aria-label={channelConfig?.label ?? t("channels_widget_title")}
+        aria-hidden={!isPopoverVisible}
+        inert={!isPopoverVisible}
+        className={`absolute bottom-[180px] right-0 max-h-[calc(100dvh-210px)] w-[calc(100vw-2.5rem)] max-w-[292px] overflow-y-auto rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-[0_18px_42px_rgba(15,23,42,0.18)] transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:bottom-0 sm:right-16 sm:w-[292px] ${
+          isPopoverVisible
+            ? "visible translate-x-0 translate-y-0 scale-100 opacity-100"
+            : "invisible pointer-events-none translate-y-2 scale-95 opacity-0 sm:translate-y-0 sm:translate-x-3"
+        }`}
+      >
+        {channelConfig && (
+          <ChannelPopoverContent
+            key={channelConfig.key}
+            channelConfig={channelConfig}
+            isAwaitingVerification={Boolean(awaitingChannels[channelConfig.key])}
+            onConnect={handleConnect}
+            onToggle={handleToggle}
+            onDisconnect={handleDisconnect}
+            onClose={closePopover}
+            t={t}
+          />
+        )}
+      </div>
 
       {/* Vertical Speed-Dial Channel Buttons */}
-      {isMenuOpen && (
-        <div className="mb-3 flex flex-col items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleSelectChannel("whatsapp")}
-            aria-label="WhatsApp"
-            aria-expanded={activeChannel === "whatsapp"}
-            title="WhatsApp"
-            className={`relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_8px_22px_rgba(37,211,102,0.35)] transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] ${
-              activeChannel === "whatsapp" ? "ring-3 ring-[#25D366]/35 scale-105" : ""
-            }`}
-          >
-            <WhatsAppIcon className="h-6 w-6" />
-            <span
-              aria-hidden="true"
-              className={`absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${getStatusDotClass(
-                whatsappVerified,
-                whatsappEnabled,
-              )}`}
-            />
-          </button>
+      <div
+        aria-hidden={!isMenuOpen}
+        inert={!isMenuOpen}
+        className={`absolute bottom-[60px] right-0 flex flex-col items-center gap-3 ${
+          isMenuOpen ? "pointer-events-auto" : "pointer-events-none"
+        }`}
+      >
+        {CHANNEL_ORDER.map((channelKey, index) => {
+          const item = channelData[channelKey];
+          const Icon = item.Icon;
+          const statusMeta = getStatusMeta(item.verified, item.enabled, t);
+          const isSelected = activeChannel === channelKey;
+          const staggerDelay = isMenuOpen
+            ? index === 0
+              ? "45ms"
+              : "0ms"
+            : index === 0
+              ? "0ms"
+              : "35ms";
 
-          <button
-            type="button"
-            onClick={() => handleSelectChannel("telegram")}
-            aria-label="Telegram"
-            aria-expanded={activeChannel === "telegram"}
-            title="Telegram"
-            className={`relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-[#229ED9] text-white shadow-[0_8px_22px_rgba(34,158,217,0.35)] transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#229ED9] ${
-              activeChannel === "telegram" ? "ring-3 ring-[#229ED9]/35 scale-105" : ""
-            }`}
-          >
-            <TelegramIcon className="h-6 w-6" />
-            <span
-              aria-hidden="true"
-              className={`absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white ${getStatusDotClass(
-                telegramVerified,
-                telegramEnabled,
-              )}`}
-            />
-          </button>
-        </div>
-      )}
+          return (
+            <button
+              key={channelKey}
+              ref={(el) => {
+                channelButtonRefs.current[channelKey] = el;
+              }}
+              type="button"
+              tabIndex={isMenuOpen ? 0 : -1}
+              onClick={() => handleSelectChannel(channelKey)}
+              aria-label={item.label}
+              aria-expanded={isSelected}
+              style={{ transitionDelay: staggerDelay }}
+              className={`group relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-full text-white transition-[transform,opacity,box-shadow,visibility] duration-[220ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${item.fabBgClass} ${
+                isMenuOpen
+                  ? "visible translate-y-0 scale-100 opacity-100 hover:scale-[1.08] hover:shadow-[0_18px_42px_rgba(15,23,42,0.18)] active:scale-95"
+                  : "invisible pointer-events-none translate-y-5 scale-[0.7] opacity-0"
+              } ${
+                isSelected
+                  ? "scale-[1.05] ring-2 ring-[#172b43] ring-offset-[3px] ring-offset-white"
+                  : ""
+              }`}
+            >
+              {!activeChannel && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-[58px] hidden translate-x-1.5 whitespace-nowrap rounded-[7px] bg-[#0f172a] px-2.5 py-1 text-xs font-semibold text-white opacity-0 shadow-[0_1px_3px_rgba(0,0,0,0.18)] transition-[opacity,transform] duration-150 group-hover:translate-x-0 group-hover:opacity-100 sm:block"
+                >
+                  {item.label} • {statusMeta.label}
+                </span>
+              )}
+              <span className="transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transition-none">
+                <Icon className={item.fabIconClass} />
+              </span>
+              <span
+                aria-hidden="true"
+                className={`absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-white shadow-[0_1px_3px_rgba(0,0,0,0.2)] ${statusMeta.dotClass}`}
+              />
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Main Floating Trigger Button */}
+      {/* Main Floating Trigger Button (Bell / Close) */}
       <button
+        ref={mainButtonRef}
         type="button"
         onClick={handleMainToggle}
         aria-expanded={isMenuOpen}
         aria-label={t("channels_widget_button")}
         title={t("channels_widget_button")}
-        className={`relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-full shadow-[0_10px_28px_rgba(23,43,67,0.22)] transition-all hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c88f2a] ${
+        className={`relative flex h-12 w-12 cursor-pointer items-center justify-center rounded-full shadow-[0_10px_28px_rgba(23,43,67,0.22)] transition-[transform,background-color,border-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.07] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c88f2a] motion-reduce:transition-none ${
           isMenuOpen
-            ? "border-2 border-[#16a34a] bg-white text-[#16a34a]"
+            ? "border-2 border-[#16a34a] bg-white text-[#16a34a] hover:bg-[#f0fdf4]"
             : "bg-[#172b43] text-white hover:bg-[#c88f2a]"
         }`}
       >
-        {isMenuOpen ? <X size={20} aria-hidden="true" /> : <MessageCircle size={22} aria-hidden="true" />}
+        <span
+          className={`absolute inset-0 flex items-center justify-center transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            isMenuOpen ? "scale-100 rotate-0 opacity-100" : "scale-75 -rotate-45 opacity-0"
+          }`}
+        >
+          <X size={20} strokeWidth={2.3} aria-hidden="true" />
+        </span>
+        <span
+          className={`absolute inset-0 flex items-center justify-center transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            isMenuOpen ? "scale-75 rotate-45 opacity-0" : "scale-100 rotate-0 opacity-100"
+          }`}
+        >
+          <Bell size={21} strokeWidth={2.1} aria-hidden="true" />
+        </span>
         {!isMenuOpen && (
           <span
             aria-hidden="true"
-            className={`absolute right-0 top-0 h-3.5 w-3.5 rounded-full border-2 border-white ${
+            className={`absolute right-0 top-0 h-3.5 w-3.5 rounded-full border-2 border-white shadow-[0_1px_3px_rgba(0,0,0,0.2)] ${
               hasAnyVerified ? "bg-[#22c55e]" : "bg-[#f59e0b]"
             }`}
           />

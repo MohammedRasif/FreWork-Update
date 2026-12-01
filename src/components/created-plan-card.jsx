@@ -233,14 +233,16 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
                 <Overlay className="fixed inset-0 bg-black/20 backdrop-blur-[2px]" />
 
                 <DialogContent className="max-h-[85vh] max-w-3xl overflow-auto rounded-[22px] border-[#e9e6e0] p-5 sm:p-7">
-                  <DialogClose>
-                    <button className="flex justify-start hover:cursor-pointer w-10">
+                  <DialogClose asChild>
+                    <button type="button" className="flex justify-start hover:cursor-pointer w-10">
                       <IoArrowBackSharp size={20} />
                     </button>
                   </DialogClose>
                   <DialogHeader>
                     <h3 className="text-xl font-semibold">
-                      {plan.location_from} {t("to")} {plan.location_to}
+                      {plan.is_incomplete && !plan.location_from && !plan.location_to
+                        ? t("meta_incomplete_title")
+                        : `${plan.location_from || t("na")} ${t("to")} ${plan.location_to || t("na")}`}
                     </h3>
                   </DialogHeader>
                   <div className="space-y-4">
@@ -365,7 +367,10 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
                       </div>
                       <div>
                         <span className="text-black text-xl font-medium">
-                          {t("budget")}: €{plan.budget}
+                          {t("budget")}:{" "}
+                          {plan.budget != null && plan.budget !== ""
+                            ? `€${plan.budget}`
+                            : t("na")}
                         </span>
                       </div>
                     </div>
@@ -428,7 +433,7 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
                   </div>
                 </DialogContent>
               </Dialog>
-              {plan.status !== "published" && (
+              {!plan.is_incomplete && plan.status !== "published" && (
                 <Button disabled={updateLoading} onClick={handlePublishToggle} className="min-h-10 rounded-xl bg-[#c88f2a] px-4 text-sm font-bold text-white hover:bg-[#ad751c]">
                   {updateLoading ? t("publishing") : t("publish_now")}
                 </Button>
