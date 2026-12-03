@@ -41,6 +41,19 @@ const OTP_Verification = () => {
     }
     try {
       const res = await regVerify({ otp, email }).unwrap();
+      // BUG FIX — Problem: Password-reset flow redirected to "/" instead of "/resetare-parola" and never passed the verified reset_token | Solution: On isPasswordReset, redirect to /resetare-parola with state { email, reset_token } without overwriting login session
+      if (isPasswordReset) {
+        if (!res.reset_token && !res.access) {
+          setErrorKey("otp_verification_failed");
+          return;
+        }
+        setIsVerified(true);
+        setStatusKey("otp_verified_success");
+        redirectTimer.current = setTimeout(() => {
+          navigate("/resetare-parola", { state: { email, reset_token: res.reset_token || "" } });
+        }, 1500);
+        return;
+      }
       if (!res.access || !res.refresh) {
         setErrorKey("otp_verification_failed");
         return;

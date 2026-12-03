@@ -12,6 +12,8 @@ const ResetPassword = () => {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const email = location.state?.email || "";
+  // BUG FIX — Problem: ResetPassword did not pass the verified OTP reset_token to /auth/reset-password/ | Solution: Forward reset_token from route state in the reset payload
+  const resetToken = location.state?.reset_token || "";
 
   const [setNew, { isLoading }] = useUpdatePasswordMutation();
 
@@ -30,6 +32,7 @@ const ResetPassword = () => {
       const res = await setNew({
         email,
         password: newPassword,
+        reset_token: resetToken,
       }).unwrap();
 
       console.log("Password reset response:", res);
