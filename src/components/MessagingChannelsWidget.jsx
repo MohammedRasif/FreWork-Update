@@ -399,10 +399,11 @@ export default function MessagingChannelsWidget() {
   const handleConnect = async (channel) => {
     const label = CHANNEL_META[channel].label;
     try {
+      // BUG FIX — Problem: Connect clicked before toggling left backend Profile.chosen_language on default instead of active website language | Solution: Sync chosen_language on both Connect requests
       const res =
         channel === "telegram"
-          ? await generateTelegramLink().unwrap()
-          : await generateWhatsappLink({}).unwrap();
+          ? await generateTelegramLink({ chosen_language: chosenLanguage }).unwrap()
+          : await generateWhatsappLink({ chosen_language: chosenLanguage }).unwrap();
       if (res?.url) {
         window.open(res.url, "_blank", "noopener,noreferrer");
         setAwaitingChannels((prev) => ({ ...prev, [channel]: true }));

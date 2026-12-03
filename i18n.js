@@ -11,8 +11,9 @@ const resources = {
 };
 
 const storedLanguage = localStorage.getItem("i18nextLng")?.split("-")[0];
+// BUG FIX — Problem: Unsupported 'en' stored locale and i18next fallbackLng defaulted to 'ru' instead of Romanian ('ro') | Solution: Map unsupported 'en' and fallbackLng to 'ro'
 const savedLanguage =
-  { ita: "ro", it: "ro", en: "ru", ro: "ro", ru: "ru" }[storedLanguage] || "ro";
+  { ita: "ro", it: "ro", en: "ro", ro: "ro", ru: "ru" }[storedLanguage] || "ro";
 
 i18n
   .use(LanguageDetector) 
@@ -20,7 +21,7 @@ i18n
   .init({
     resources,
     lng: savedLanguage, 
-    fallbackLng: "ru",
+    fallbackLng: "ro",
     supportedLngs: ["ro", "ru"],
     interpolation: {
       escapeValue: false,

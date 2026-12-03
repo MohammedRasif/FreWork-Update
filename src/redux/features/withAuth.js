@@ -313,10 +313,12 @@ export const sqQuery = createApi({
       query: () => "/auth/telegram/status/",
       providesTags: ["TelegramStatus", "UserProfile"],
     }),
+    // BUG FIX — Problem: generateTelegramLink sent no body, preventing website chosen_language sync at link time | Solution: Forward optional body payload matching generateWhatsappLink
     generateTelegramLink: builder.mutation({
-      query: () => ({
+      query: (body = {}) => ({
         url: "/auth/telegram/generate-link/",
         method: "POST",
+        body,
       }),
     }),
     toggleTelegramNotifications: builder.mutation({
