@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Bell, ChevronDown, ClipboardList, Clock3, CreditCard, Eye, EyeOff, Lock, LogOut, Mail, Menu, MessageCircle, ShieldCheck, UserRound, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { toast } from "react-toastify";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 import { useChangePasswordMutation, useGetAgencyProfileQuery, useShowUserInpormationQuery } from "@/redux/features/withAuth";
 import AdminNotification from "./AdminNotification";
 import BrandWordmark from "@/components/BrandWordmark";
@@ -74,6 +75,8 @@ export default function AdminDashboardLayout() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [showPasswords, setShowPasswords] = useState({ current_password: false, new_password: false, confirm_password: false });
   const [formData, setFormData] = useState({ current_password: "", new_password: "", confirm_password: "" });
+  const [passwordErrors, setPasswordErrors] = useState({});
+  const [passwordFormError, setPasswordFormError] = useState("");
   const { data: agencyData, isLoading: isAgencyLoading } = useGetAgencyProfileQuery();
   const { data: userData, isLoading: isUserLoading } = useShowUserInpormationQuery(undefined, { pollingInterval: 30000, refetchOnMountOrArgChange: true });
   const [changePassword, { isLoading: isChangePasswordLoading }] = useChangePasswordMutation();
@@ -131,17 +134,35 @@ export default function AdminDashboardLayout() {
   };
   const submitPassword = async (event) => {
     event.preventDefault();
-    if (formData.new_password !== formData.confirm_password) {
-      toast.error(t("passwords_do_not_match"));
+    setPasswordFormError("");
+    const nextErrors = {};
+    if (!formData.current_password) nextErrors.current_password = t("current_password_required");
+    if (!formData.new_password) nextErrors.new_password = t("new_password_required");
+    else if (formData.new_password.length < 6) nextErrors.new_password = t("password_min_length");
+    if (!formData.confirm_password) nextErrors.confirm_password = t("confirm_new_password_required");
+    else if (formData.new_password !== formData.confirm_password) nextErrors.confirm_password = t("passwords_do_not_match");
+
+    if (Object.keys(nextErrors).length > 0) {
+      setPasswordErrors(nextErrors);
+      setPasswordFormError(Object.values(nextErrors)[0]);
       return;
     }
+
     try {
       await changePassword({ current_password: formData.current_password, new_password: formData.new_password }).unwrap();
-      toast.success(t("password_changed_success"));
+      showSuccessToast(t("password_changed_success"), "agency-password-changed");
       setFormData({ current_password: "", new_password: "", confirm_password: "" });
+      setPasswordErrors({});
+      setPasswordFormError("");
       setIsChangePasswordOpen(false);
     } catch (error) {
-      toast.error(error?.data?.error || t("failed_to_change_password"));
+      const parsed = extractApiError(error, t, {
+        fieldMap: { old_password: "current_password", current_password: "current_password", new_password: "new_password" },
+        fallbackKey: "failed_to_change_password",
+      });
+      setPasswordErrors(parsed.fieldErrors);
+      setPasswordFormError(parsed.summary);
+      showErrorToast(parsed.summary, "agency-password-error");
     }
   };
 
@@ -190,8 +211,9 @@ export default function AdminDashboardLayout() {
         {isChangePasswordOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#10243a]/55 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !isChangePasswordLoading) setIsChangePasswordOpen(false); }}>
           <div role="dialog" aria-modal="true" aria-labelledby="agency-change-password-title" className="w-full max-w-md rounded-[22px] border border-[#e9e6e0] bg-white p-6 shadow-[0_24px_70px_rgba(16,36,58,0.25)] sm:p-8">
             <div className="mb-6 flex items-start justify-between gap-4"><div><div className="mb-3 h-1 w-9 rounded-full bg-[#d6a044]" /><h2 id="agency-change-password-title" className="text-xl font-bold">{t("change_password")}</h2></div><button type="button" onClick={() => setIsChangePasswordOpen(false)} disabled={isChangePasswordLoading} aria-label={t("close")} className="flex h-9 w-9 items-center justify-center rounded-lg text-[#617082] hover:bg-[#f2f4f5]"><X size={20} aria-hidden="true" /></button></div>
-            <form onSubmit={submitPassword} className="space-y-4">
-              {passwordFields.map(({ name, label }) => <div key={name}><label htmlFor={`agency-${name}`} className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t(label)}</label><div className="relative"><input id={`agency-${name}`} type={showPasswords[name] ? "text" : "password"} name={name} value={formData[name]} onChange={(event) => setFormData((value) => ({ ...value, [name]: event.target.value }))} autoComplete={name === "current_password" ? "current-password" : "new-password"} placeholder={t("enter_password")} className="h-11 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 pr-11 focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20" required /><button type="button" onClick={() => setShowPasswords((value) => ({ ...value, [name]: !value[name] }))} aria-label={showPasswords[name] ? t("hide_password") : t("show_password")} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center text-[#7c8b9a]">{showPasswords[name] ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div></div>)}
+            <form onSubmit={submitPassword} noValidate className="space-y-4">
+              <FormAlert message={passwordFormError} />
+              {passwordFields.map(({ name, label }) => <div key={name}><label htmlFor={`agency-${name}`} className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t(label)}</label><div className="relative"><input id={`agency-${name}`} type={showPasswords[name] ? "text" : "password"} name={name} value={formData[name]} onChange={(event) => { setFormData((value) => ({ ...value, [name]: event.target.value })); setPasswordErrors((prev) => ({ ...prev, [name]: "" })); setPasswordFormError(""); }} autoComplete={name === "current_password" ? "current-password" : "new-password"} placeholder={t("enter_password")} aria-invalid={Boolean(passwordErrors[name])} className="h-11 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 pr-11 focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]" required /><button type="button" onClick={() => setShowPasswords((value) => ({ ...value, [name]: !value[name] }))} aria-label={showPasswords[name] ? t("hide_password") : t("show_password")} className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center text-[#7c8b9a]">{showPasswords[name] ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div><FieldError message={passwordErrors[name]} /></div>)}
               <button type="submit" disabled={isChangePasswordLoading} className="min-h-11 w-full rounded-xl bg-[#c88f2a] px-4 font-bold text-white hover:bg-[#ad751c] disabled:opacity-60">{isChangePasswordLoading ? t("processing") : t("confirm")}</button>
             </form>
           </div>

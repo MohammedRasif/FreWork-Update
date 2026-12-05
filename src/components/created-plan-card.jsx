@@ -46,6 +46,7 @@ import { useTranslation } from "react-i18next";
 import i18n from "../../i18n.js";
 import { localizedContent } from "@/lib/localizedContent";
 import { getOfferConversationPath } from "@/lib/chatOffers";
+import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 
 export default function CreatedPlanCard({ plan, setCreatedPlans }) {
@@ -67,20 +68,30 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
 
   // Modified by takmim: Pass slug for updatePlan and deletePlan
   const handlePublishToggle = async () => {
+    const nextStatus = plan.status === "published" ? "draft" : "published";
     try {
       const updatedPlan = await updatePlan({
         id: plan.slug || plan.id,
         slug: plan.slug,
         updates: {
-          status: plan.status === "published" ? "draft" : "published",
+          status: nextStatus,
         },
       }).unwrap();
 
       setCreatedPlans((prevPlans) =>
         prevPlans.map((p) => (p.id === updatedPlan.id ? updatedPlan : p))
       );
+      showSuccessToast(
+        nextStatus === "published" ? t("plan_published_success") : t("plan_unpublished_success"),
+        "plan-status-updated",
+      );
     } catch (error) {
       console.error("Error updating plan status:", error);
+      const msg = extractApiError(error, t, {
+        fallbackKey: "error_creating_plan",
+        fallbackParams: { action: t("updating") },
+      }).summary;
+      showErrorToast(msg, "plan-status-error");
     }
   };
 
@@ -90,8 +101,11 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
       await deletePlan(plan.slug || plan.id).unwrap();
 
       setCreatedPlans((prevPlans) => prevPlans.filter((p) => p.id !== plan.id));
+      showSuccessToast(t("plan_deleted"), "plan-deleted-success");
     } catch (error) {
       console.error("Error deleting plan:", error);
+      const msg = extractApiError(error, t, { fallbackKey: "failed_delete_plan" }).summary;
+      showErrorToast(msg, "plan-deleted-error");
     }
   };
 

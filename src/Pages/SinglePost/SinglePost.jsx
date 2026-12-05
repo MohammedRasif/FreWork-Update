@@ -27,6 +27,8 @@ import { Dialog, DialogContent, DialogDescription, DialogOverlay, DialogTitle } 
 import { useTranslation } from "react-i18next";
 import { localizedContent } from "@/lib/localizedContent";
 import { getOfferConversationPath } from "@/lib/chatOffers";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 function SinglePost({ prid }) {
   const navigate = useNavigate();
@@ -61,6 +63,8 @@ function SinglePost({ prid }) {
   const [offerBudgetToBack, { isLoading: isOfferBudgetLoading }] =
     useOfferBudgetMutation();
   const [isOfferSubmitting, setIsOfferSubmitting] = useState(false);
+  const [offerErrors, setOfferErrors] = useState({});
+  const [offerFormError, setOfferFormError] = useState("");
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -103,6 +107,8 @@ function SinglePost({ prid }) {
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
+    setOfferErrors((prev) => ({ ...prev, [name]: "" }));
+    if (offerFormError) setOfferFormError("");
   };
 
   const handleFileChange = (e) => {
@@ -114,21 +120,33 @@ function SinglePost({ prid }) {
     e.preventDefault();
     if (!token) {
       navigate("/autentificare");
-      toast.error(t("login_to_submit_offer"));
+      showErrorToast(t("login_to_submit_offer"), "offer-login");
       return;
     }
-    if (!offerForm.budget || !offerForm.comment.trim()) {
-      toast.error(t("provide_budget_and_comment"));
-      return;
+    const nextErrors = {};
+    const numBudget = Number(offerForm.budget);
+    if (!offerForm.budget || !Number.isFinite(numBudget) || numBudget <= 0) {
+      nextErrors.budget = t("valid_budget_required");
     }
-    if (
-      offerForm.applyDiscount &&
-      (!offerForm.discount || Number(offerForm.discount) <= 0)
-    ) {
-      toast.error(t("provide_valid_discount"));
+    if (!offerForm.comment.trim()) {
+      nextErrors.comment = t("comment_required");
+    }
+    if (offerForm.applyDiscount) {
+      const numDiscount = Number(offerForm.discount);
+      if (!offerForm.discount || !Number.isFinite(numDiscount) || numDiscount <= 0 || numDiscount > 100) {
+        nextErrors.discount = t("discount_range_error");
+      }
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      const msg = Object.values(nextErrors)[0];
+      setOfferErrors(nextErrors);
+      setOfferFormError(msg);
+      showErrorToast(msg, "offer-validation");
       return;
     }
 
+    setOfferErrors({});
+    setOfferFormError("");
     setIsOfferSubmitting(true);
     try {
       const formData = new FormData();
@@ -184,24 +202,26 @@ function SinglePost({ prid }) {
       setIsPopupOpen(false);
 
       toast.dismiss();
-      toast.success(t("offer_submitted_success"));
+      showSuccessToast(t("offer_submitted_success"), "offer-success");
     } catch (error) {
       console.error("Failed to submit offer:", error);
-      const errorMessage =
-        error?.data?.error ||
-        error?.data?.detail ||
-        t("failed_to_submit_offer");
-      toast.error(errorMessage);
+      const parsed = extractApiError(error, t, {
+        fieldMap: { offered_budget: "budget", message: "comment", discount: "discount" },
+        fallbackKey: "failed_to_submit_offer",
+      });
+      setOfferErrors(parsed.fieldErrors);
+      setOfferFormError(parsed.summary);
+      showErrorToast(parsed.summary, "offer-error");
 
       // Modified by takmim: Handle profile incomplete vs offer limit error
       const isProfileIncomplete =
-        errorMessage?.toLowerCase().includes("profile") ||
-        errorMessage?.toLowerCase().includes("profil");
+        parsed.summary?.toLowerCase().includes("profile") ||
+        parsed.summary?.toLowerCase().includes("profil");
 
       const isLimitError =
-        errorMessage?.toLowerCase().includes("limit") ||
-        errorMessage?.toLowerCase().includes("premium") ||
-        errorMessage?.toLowerCase().includes("upgrade");
+        parsed.summary?.toLowerCase().includes("limit") ||
+        parsed.summary?.toLowerCase().includes("premium") ||
+        parsed.summary?.toLowerCase().includes("upgrade");
 
       if (isProfileIncomplete) {
         setIsPopupOpen(false);
@@ -452,13 +472,20 @@ function SinglePost({ prid }) {
             <button type="button" onClick={() => setIsPopupOpen(false)} aria-label={t("close")} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f2f4f5] text-[#536477] hover:bg-[#e5e9eb]"><X size={20} aria-hidden="true" /></button>
           </div>
           <DialogDescription className="sr-only">{t("place_your_offer")}</DialogDescription>
-          <form onSubmit={handleOfferSubmit} className="space-y-4">
-            <label className="block"><span className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("offer")}</span><input type="number" name="budget" min="1" id="budget" value={offerForm.budget} onChange={handleOfferChange} placeholder={t("enter_budget_placeholder")} required className="h-11 w-full rounded-xl border border-[#dce2e8] px-4 text-[#172b43] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20" /></label>
-            <label className="block"><span className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("message")}</span><textarea name="comment" id="comment" value={offerForm.comment} onChange={handleOfferChange} rows="4" placeholder={t("enter_message_placeholder")} required className="w-full resize-none rounded-xl border border-[#dce2e8] px-4 py-3 text-[#172b43] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20" /></label>
+          <form noValidate onSubmit={handleOfferSubmit} className="space-y-4">
+            <FormAlert message={offerFormError} />
+            <div>
+              <label className="block"><span className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("offer")}</span><input type="number" name="budget" min="1" id="budget" value={offerForm.budget} onChange={handleOfferChange} placeholder={t("enter_budget_placeholder")} aria-invalid={Boolean(offerErrors.budget)} required className="h-11 w-full rounded-xl border border-[#dce2e8] px-4 text-[#172b43] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]" /></label>
+              <FieldError message={offerErrors.budget} />
+            </div>
+            <div>
+              <label className="block"><span className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("message")}</span><textarea name="comment" id="comment" value={offerForm.comment} onChange={handleOfferChange} rows="4" placeholder={t("enter_message_placeholder")} aria-invalid={Boolean(offerErrors.comment)} required className="w-full resize-none rounded-xl border border-[#dce2e8] px-4 py-3 text-[#172b43] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]" /></label>
+              <FieldError message={offerErrors.comment} />
+            </div>
             <label className="block"><span className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("upload_file_optional")}</span><input type="file" id="file" onChange={handleFileChange} accept="image/*,.pdf,.doc,.docx" className="w-full rounded-xl border border-[#dce2e8] px-3 py-2 text-sm text-[#536477]" />{selectedFile && <span className="mt-1 block text-xs text-[#617082]">{t("selected")}: {selectedFile.name}</span>}</label>
             <div className="rounded-xl bg-[#faf9f6] p-4"><label className="flex items-start gap-2.5"><input type="checkbox" name="applyDiscount" checked={offerForm.applyDiscount} onChange={handleOfferChange} className="mt-1 accent-[#c88f2a]" /><span className="text-sm font-semibold text-[#34485c]">{t("apply_additional_discount")}</span></label><p className="mt-2 text-xs leading-5 text-[#718092]">{t("discount_suggestion")}</p></div>
-            {offerForm.applyDiscount && <label className="block"><span className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("discount_percent")}</span><input type="number" name="discount" id="discount" min="1" max="100" value={offerForm.discount} onChange={handleOfferChange} placeholder={t("discount_placeholder")} className="h-11 w-full rounded-xl border border-[#dce2e8] px-4 text-[#172b43] focus:border-[#bd8525] focus:outline-none" /></label>}
-            <button type="submit" disabled={isOfferSubmitting || !offerForm.budget || !offerForm.comment.trim()} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#c88f2a] px-5 font-bold text-white hover:bg-[#ad751c] disabled:cursor-not-allowed disabled:bg-[#e6e9eb] disabled:text-[#778390]"><Send size={17} aria-hidden="true" />{isOfferSubmitting ? t("submitting") : t("submit_offer")}</button>
+            {offerForm.applyDiscount && <div><label className="block"><span className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("discount_percent")}</span><input type="number" name="discount" id="discount" min="1" max="100" value={offerForm.discount} onChange={handleOfferChange} placeholder={t("discount_placeholder")} aria-invalid={Boolean(offerErrors.discount)} className="h-11 w-full rounded-xl border border-[#dce2e8] px-4 text-[#172b43] focus:border-[#bd8525] focus:outline-none aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]" /></label><FieldError message={offerErrors.discount} /></div>}
+            <button type="submit" disabled={isOfferSubmitting} className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#c88f2a] px-5 font-bold text-white hover:bg-[#ad751c] disabled:cursor-not-allowed disabled:bg-[#e6e9eb] disabled:text-[#778390]"><Send size={17} aria-hidden="true" />{isOfferSubmitting ? t("submitting") : t("submit_offer")}</button>
           </form>
           {userData?.user_id && tour.offers?.length > 0 && <div className="mt-3 border-t border-[#edf0f2] pt-6">
             <h3 className="mb-4 font-bold text-[#172b43]">{t("offers")}</h3>

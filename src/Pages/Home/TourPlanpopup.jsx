@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { IoIosSend } from "react-icons/io";
 import { useTranslation } from "react-i18next";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import { scrollToFirstError } from "@/lib/formErrors";
 
 const TourPlanPopup = ({
   tour,
@@ -21,12 +23,38 @@ const TourPlanPopup = ({
   });
   const [selectedFile, setSelectedFile] = useState(null);
   const [isOfferSubmitting, setIsOfferSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [formError, setFormError] = useState("");
+  const formRef = useRef(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (isOfferSubmitting || isOfferBudgetLoading) return;
 
+    const nextErrors = {};
+    const numBudget = Number(offerForm.budget);
+    if (!offerForm.budget || !Number.isFinite(numBudget) || numBudget <= 0) {
+      nextErrors.budget = t("valid_budget_required");
+    }
+    if (!offerForm.comment.trim()) {
+      nextErrors.comment = t("comment_required");
+    }
+    if (offerForm.applyDiscount) {
+      const numDiscount = Number(offerForm.discount);
+      if (!offerForm.discount || !Number.isFinite(numDiscount) || numDiscount <= 0 || numDiscount > 100) {
+        nextErrors.discount = t("discount_range_error");
+      }
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setFormError(Object.values(nextErrors)[0]);
+      scrollToFirstError(formRef.current);
+      return;
+    }
+
+    setFieldErrors({});
+    setFormError("");
     setIsOfferSubmitting(true);
 
     try {
@@ -48,7 +76,8 @@ const TourPlanPopup = ({
       });
       setSelectedFile(null);
       onClose();
-    } catch {
+    } catch (err) {
+      setFormError(err?.message || t("failed_to_submit_offer"));
     } finally {
       setIsOfferSubmitting(false);
     }
@@ -60,6 +89,8 @@ const TourPlanPopup = ({
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
+    setFieldErrors((prev) => ({ ...prev, [name]: "" }));
+    if (formError) setFormError("");
   };
 
   const handleFileChange = (e) => {
@@ -88,7 +119,8 @@ const TourPlanPopup = ({
             <h3 className="mb-5 text-lg font-bold text-[#24364b]">
               {t("place_your_offer")}
             </h3>
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form ref={formRef} noValidate onSubmit={handleSubmit} className="space-y-5">
+              <FormAlert message={formError} />
               <div>
                 <label
                   htmlFor="budget"
@@ -100,12 +132,15 @@ const TourPlanPopup = ({
                   type="number"
                   name="budget"
                   id="budget"
+                  min="1"
                   value={offerForm.budget}
                   onChange={handleOfferChange}
                   placeholder={t("enter_budget_placeholder")}
+                  aria-invalid={Boolean(fieldErrors.budget)}
                   required
-                  className="min-h-12 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20"
+                  className="min-h-12 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]"
                 />
+                <FieldError message={fieldErrors.budget} />
               </div>
 
               <div>
@@ -122,9 +157,11 @@ const TourPlanPopup = ({
                   onChange={handleOfferChange}
                   rows="4"
                   placeholder={t("enter_message_placeholder")}
+                  aria-invalid={Boolean(fieldErrors.comment)}
                   required
-                  className="w-full resize-none rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 py-3 focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20"
+                  className="w-full resize-none rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 py-3 focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]"
                 />
+                <FieldError message={fieldErrors.comment} />
               </div>
 
               <div>
@@ -176,27 +213,23 @@ const TourPlanPopup = ({
                   type="number"
                   name="discount"
                   id="discount"
+                  min="1"
+                  max="100"
                   value={offerForm.discount}
                   onChange={handleOfferChange}
                   placeholder={t("discount_placeholder")}
-                  className="min-h-12 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 disabled:bg-[#f0f2f3]"
+                  aria-invalid={Boolean(fieldErrors.discount)}
+                  className="min-h-12 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 disabled:bg-[#f0f2f3] aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]"
                   disabled={!offerForm.applyDiscount}
                 />
+                <FieldError message={fieldErrors.discount} />
               </div>
 
               <button
                 type="submit"
-                disabled={
-                  isOfferSubmitting ||
-                  isOfferBudgetLoading ||
-                  !offerForm.budget ||
-                  !offerForm.comment.trim()
-                }
-                className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold text-white transition-colors ${
-                  isOfferSubmitting ||
-                  isOfferBudgetLoading ||
-                  !offerForm.budget ||
-                  !offerForm.comment.trim()
+                disabled={isOfferSubmitting || isOfferBudgetLoading}
+                className={`flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold text-white transition-colors ${
+                  isOfferSubmitting || isOfferBudgetLoading
                     ? "cursor-not-allowed bg-[#d7dcdf] text-[#647386]"
                     : "bg-[#c88f2a] hover:bg-[#ad751c]"
                 }`}

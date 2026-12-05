@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useDeleteNotificationMutation, useGetNotificationsQuery, useSeenNotificationMutation } from "@/redux/features/withAuth";
+import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 export default function AdminNotification({ compact = false }) {
   const { t, i18n } = useTranslation();
@@ -68,9 +69,10 @@ export default function AdminNotification({ compact = false }) {
       await deleteNotification(selectedId).unwrap();
       setNotifications(previous => previous.filter(item => item.id !== selectedId));
       setSelectedId(null);
-      toast.success(t("notification_deleted_success"));
-    } catch {
-      toast.error(t("failed_to_delete_notification"));
+      showSuccessToast(t("notification_deleted_success"), "notif-deleted");
+    } catch (error) {
+      const msg = extractApiError(error, t, { fallbackKey: "failed_to_delete_notification" }).summary;
+      showErrorToast(msg, "notif-delete-error");
     }
   };
 

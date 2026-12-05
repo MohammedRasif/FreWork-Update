@@ -11,6 +11,7 @@ import {
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { useTranslation } from "react-i18next";
+import { extractApiError, showErrorToast } from "@/lib/formErrors";
 
 const AdminPricing = () => {
   const { t, i18n } = useTranslation();
@@ -43,9 +44,10 @@ const AdminPricing = () => {
 
   useEffect(() => {
     if (subscriptionError) {
-      const errorMessage =
-        subscriptionError?.data?.detail || t("failed_to_process_subscription");
-      toast.error(errorMessage);
+      showErrorToast(
+        extractApiError(subscriptionError, t, { fallbackKey: "failed_to_process_subscription" }).summary,
+        "admin-subscription-error",
+      );
     }
   }, [subscriptionError, t]);
 

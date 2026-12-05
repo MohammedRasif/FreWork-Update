@@ -19,6 +19,8 @@ import TourPlanCard from "@/components/TourPlanCard";
 import { getOfferCount, hasAcceptedOffer } from "@/lib/tourPlan";
 import { getOfferConversationPath } from "@/lib/chatOffers";
 import TourPlanPopup from "./TourPlanpopup";
+import { DESTINATION_CATEGORY_OPTIONS } from "@/lib/choices";
+import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 const emptyFilters = {
   search: "",
@@ -172,14 +174,13 @@ const TourPlanDouble = () => {
         : tour;
       setTours((current) => current.map(addOffer));
       setSelectedTour((current) => current ? addOffer(current) : null);
-      toast.success(t("offer_submitted_success"));
+      showSuccessToast(t("offer_submitted_success"), "tour-offer-success");
       return response;
     } catch (error) {
-      const errorMessage =
-        error?.data?.error ||
-        error?.data?.detail ||
-        t("failed_to_submit_offer");
-      toast.error(errorMessage);
+      const errorMessage = extractApiError(error, t, {
+        fallbackKey: "failed_to_submit_offer",
+      }).summary;
+      showErrorToast(errorMessage, "tour-offer-error");
 
       // Modified by takmim: Handle profile incomplete vs offer limit error
       const isProfileIncomplete =
@@ -252,10 +253,11 @@ const TourPlanDouble = () => {
             className="h-12 w-full min-w-0 rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-[#24364b] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20"
           >
             <option value="">{t("select_category")}</option>
-            <option value="beach">{t("beach_trips")}</option>
-            <option value="mountain">{t("mountain_adventures")}</option>
-            <option value="relax">{t("relaxing_tours")}</option>
-            <option value="group">{t("group_packages")}</option>
+            {DESTINATION_CATEGORY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {t(opt.labelKey)}
+              </option>
+            ))}
           </select>
           <button
             type="button"

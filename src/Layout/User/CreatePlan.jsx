@@ -1,19 +1,70 @@
 import { useForm } from "react-hook-form";
-import { FiArrowLeft, FiCalendar } from "react-icons/fi";
+import { FiArrowLeft } from "react-icons/fi";
 import { useEffect, useState, useRef } from "react";
 import { NavLink, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   useCreatePlanOneMutation,
   useGetOneDetailQuery,
   useGetPlansQuery,
+  useGetTuristProfileQuery,
   useUpdatePlanMutation,
 } from "@/redux/features/withAuth";
-import { toast } from "react-toastify";
 import FullScreenInfinityLoader from "@/lib/Loading";
 import { useTranslation } from "react-i18next";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import {
+  applyApiErrorsToForm,
+  extractApiError,
+  getLocalTodayISO,
+  scrollToFirstError,
+  showErrorToast,
+  showSuccessToast,
+  toSafeNonNegativeInt,
+  validateEndDate,
+  validateStartDate,
+} from "@/lib/formErrors";
+import {
+  attachCityAutocomplete,
+  isGooglePlacesReady,
+  loadGooglePlacesScript,
+} from "@/lib/googlePlaces";
+import {
+  ACCOMMODATION_OPTIONS,
+  DESTINATION_CATEGORY_OPTIONS,
+  HOTEL_STAR_OPTIONS,
+  MEAL_PLAN_OPTIONS,
+} from "@/lib/choices";
 
-// Global flag to ensure Google Maps script loads only once
-let isGoogleScriptLoaded = false;
+const VALID_TRAVEL_TYPES = new Set([
+  "family",
+  "group",
+  "relax",
+  "adventure",
+  "honeymoon",
+  "solo",
+  "luxury",
+]);
+
+const CREATE_PLAN_FIELD_MAP = {
+  name: "name",
+  email: "email",
+  phone_number: "phoneNumber",
+  location_from: "locationFrom",
+  location_to: "locationTo",
+  start_date: "startingDate",
+  end_date: "endDate",
+  adult_count: "adultCount",
+  child_count: "childCount",
+  destination_type: "destinationType",
+  budget: "budget",
+  description: "description",
+  travel_type: "travelType",
+  type_of_accommodation: "typeOfAccommodation",
+  minimum_star_hotel: "minimumHotelStars",
+  meal_plan: "mealPlan",
+  tourist_spots: "touristSpots",
+  is_confirmed_request: "confirmation",
+};
 
 const CreatePlan = () => {
   const { t } = useTranslation();
@@ -48,13 +99,46 @@ const CreatePlan = () => {
 
   const isEditMode = Boolean(targetSlug || editId || state?.from === "edit");
 
+  const [formError, setFormError] = useState("");
+  const formRef = useRef(null);
   const {
     register,
     handleSubmit,
     formState: { errors },
     setValue,
+    getValues,
+    setError,
+    trigger,
+    watch,
     reset,
-  } = useForm();
+  } = useForm({
+    defaultValues: {
+      name: "",
+      email: "",
+      phoneNumber: "",
+      locationFrom: "",
+      locationTo: "",
+      startingDate: "",
+      endDate: "",
+      adultCount: 1,
+      childCount: 0,
+      destinationType: "",
+      budget: "",
+      description: "",
+      travelType: "",
+      typeOfAccommodation: "",
+      minimumHotelStars: "",
+      mealPlan: "",
+      touristSpots: "",
+      confirmation: false,
+    },
+  });
+
+  const { data: touristProfile } = useGetTuristProfileQuery(undefined, {
+    skip: isEditMode,
+  });
+  const watchedStartDate = watch("startingDate");
+  const today = getLocalTodayISO();
 
   const locationFromRef = useRef(null);
   const locationToRef = useRef(null);
@@ -118,6 +202,7 @@ const CreatePlan = () => {
         email:
           planData.email ||
           planData.user?.email ||
+          localStorage.getItem("userEmail") ||
           localStorage.getItem("email") ||
           "",
         phoneNumber:
@@ -174,103 +259,79 @@ const CreatePlan = () => {
     setIsPopupOpened(true);
   }, [planData, reset, setValue]);
 
-  // Modified by takmim: Robust Google Maps Places Autocomplete matching Banner.jsx
+  // Pre-fill contact fields from authenticated tourist profile on new requests
+  useEffect(() => {
+    if (isEditMode || planData) return;
+    const profileName = [touristProfile?.first_name, touristProfile?.last_name]
+      .filter(Boolean)
+      .join(" ")
+      .trim() || localStorage.getItem("name") || "";
+    const profileEmail = touristProfile?.email || localStorage.getItem("userEmail") || "";
+    const profilePhone = touristProfile?.phone_personal || "";
+
+    if (!getValues("name") && profileName) setValue("name", profileName);
+    if (!getValues("email") && profileEmail) setValue("email", profileEmail);
+    if (!getValues("phoneNumber") && profilePhone) setValue("phoneNumber", profilePhone);
+  }, [isEditMode, planData, touristProfile, getValues, setValue]);
+
+  // Google Maps Places Autocomplete with automatic manual-typing fallback
   useEffect(() => {
     let isMounted = true;
+    let cleanupFrom = () => {};
+    let cleanupTo = () => {};
+    let boundFrom = false;
+    let boundTo = false;
 
-    // Suppress blocking error dialog and support configurable API key
-    if (typeof window !== "undefined" && !window.gm_authFailure) {
-      window.gm_authFailure = () => {
-        console.warn(
-          "Google Maps Places API authentication error: Check API key, billing, or referrers in Google Cloud Console."
+    loadGooglePlacesScript();
+
+    const tryBind = () => {
+      if (!isMounted || !isGooglePlacesReady()) return false;
+      if (!boundFrom && locationFromRef.current) {
+        cleanupFrom = attachCityAutocomplete(
+          locationFromRef.current,
+          (locationValue) => {
+            setValue("locationFrom", locationValue, {
+              shouldValidate: true,
+              shouldDirty: true,
+              shouldTouch: true,
+            });
+          },
+          { types: ["(cities)"] }
         );
-      };
-    }
-
-    const googleMapsApiKey =
-      import.meta.env.VITE_GOOGLE_MAPS_API_KEY ||
-      "AIzaSyBIVSr8DMIg5U5P_oRIDt1j_Q32ceDQddc";
-
-    if (!isGoogleScriptLoaded && !window.google) {
-      isGoogleScriptLoaded = true;
-      const script = document.createElement("script");
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${googleMapsApiKey}&libraries=places`;
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-
-    const initAutocomplete = () => {
-      if (!isMounted || !window.google?.maps?.places) return false;
-
-      let fromDone = false;
-      let toDone = false;
-
-      if (locationFromRef.current) {
-        if (!locationFromRef.current._hasGoogleAutocomplete) {
-          const fromAutocomplete = new window.google.maps.places.Autocomplete(
-            locationFromRef.current,
-            { types: ["(cities)"] }
-          );
-          locationFromRef.current._hasGoogleAutocomplete = true;
-          fromAutocomplete.addListener("place_changed", () => {
-            const place = fromAutocomplete.getPlace();
-            const locationValue =
-              place.formatted_address ||
-              place.name ||
-              locationFromRef.current?.value ||
-              "";
-            if (locationValue) {
-              setValue("locationFrom", locationValue, {
-                shouldValidate: true,
-                shouldDirty: true,
-                shouldTouch: true,
-              });
-            }
-          });
-        }
-        fromDone = true;
+        boundFrom = true;
       }
-
-      if (locationToRef.current) {
-        if (!locationToRef.current._hasGoogleAutocomplete) {
-          const toAutocomplete = new window.google.maps.places.Autocomplete(
-            locationToRef.current,
-            { types: ["(cities)"] }
-          );
-          locationToRef.current._hasGoogleAutocomplete = true;
-          toAutocomplete.addListener("place_changed", () => {
-            const place = toAutocomplete.getPlace();
-            const locationValue =
-              place.formatted_address ||
-              place.name ||
-              locationToRef.current?.value ||
-              "";
-            if (locationValue) {
-              setValue("locationTo", locationValue, {
-                shouldValidate: true,
-                shouldDirty: true,
-                shouldTouch: true,
-              });
-            }
-          });
-        }
-        toDone = true;
+      if (!boundTo && locationToRef.current) {
+        cleanupTo = attachCityAutocomplete(
+          locationToRef.current,
+          (locationValue) => {
+            setValue("locationTo", locationValue, {
+              shouldValidate: true,
+              shouldDirty: true,
+              shouldTouch: true,
+            });
+          },
+          { types: ["(cities)"] }
+        );
+        boundTo = true;
       }
-
-      return fromDone && toDone;
+      return boundFrom && boundTo;
     };
 
-    // Retry checking until Google Places and DOM input elements are both ready
-    const interval = setInterval(() => {
-      if (initAutocomplete()) {
-        clearInterval(interval);
-      }
-    }, 200);
+    let interval = null;
+    if (!tryBind()) {
+      interval = setInterval(() => {
+        if (tryBind()) {
+          clearInterval(interval);
+          interval = null;
+        }
+      }, 200);
+    }
 
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
+      cleanupFrom();
+      cleanupTo();
     };
   }, [setValue, isFetching, planData]);
 
@@ -287,34 +348,48 @@ const CreatePlan = () => {
   }, []);
 
   const onSubmit = async (data, status) => {
-    const adults = Number(data.adultCount ?? 0);
-    const children = Number(data.childCount ?? 0);
+    setFormError("");
+    const adults = toSafeNonNegativeInt(data.adultCount, 0);
+    const children = toSafeNonNegativeInt(data.childCount, 0);
     if (adults + children < 1) {
-      toast.error(t("meta_travelers_required"));
+      const msg = t("meta_travelers_required");
+      setError("adultCount", { type: "manual", message: msg });
+      setFormError(msg);
+      scrollToFirstError(formRef.current);
+      showErrorToast(msg, "create-plan-travelers");
       return;
     }
 
+    const canonicalDestinationType = data.destinationType || "";
+    const candidateTravelType = data.travelType || planData?.travel_type || "";
+    const resolvedTravelType =
+      canonicalDestinationType === "relax" || canonicalDestinationType === "group"
+        ? canonicalDestinationType
+        : VALID_TRAVEL_TYPES.has(candidateTravelType)
+          ? candidateTravelType
+          : "";
+
     const formData = new FormData();
-    formData.append("name", data.name);
-    formData.append("email", data.email);
-    formData.append("phone_number", data.phoneNumber);
-    formData.append("location_from", data.locationFrom);
-    formData.append("location_to", data.locationTo);
-    formData.append("start_date", data.startingDate);
+    formData.append("name", data.name || "");
+    formData.append("email", data.email || "");
+    formData.append("phone_number", data.phoneNumber || "");
+    formData.append("location_from", data.locationFrom || "");
+    formData.append("location_to", data.locationTo || "");
+    formData.append("start_date", data.startingDate || "");
     if (data.endDate) {
       formData.append("end_date", data.endDate);
     }
     formData.append("adult_count", String(adults));
     formData.append("child_count", String(children));
-    if (data.destinationType) {
-      formData.append("destination_type", data.destinationType);
+    if (canonicalDestinationType) {
+      formData.append("destination_type", canonicalDestinationType);
     }
-    formData.append("budget", data.budget);
-    formData.append("description", data.description);
-    formData.append("travel_type", data.travelType || planData?.travel_type || "solo");
-    formData.append("type_of_accommodation", data.typeOfAccommodation);
-    formData.append("minimum_star_hotel", data.minimumHotelStars);
-    formData.append("meal_plan", data.mealPlan);
+    formData.append("budget", data.budget ?? "");
+    formData.append("description", data.description || "");
+    formData.append("travel_type", resolvedTravelType);
+    formData.append("type_of_accommodation", data.typeOfAccommodation || "");
+    formData.append("minimum_star_hotel", data.minimumHotelStars || "");
+    formData.append("meal_plan", data.mealPlan || "");
     formData.append("tourist_spots", data.touristSpots || "");
     formData.append("status", status);
     formData.append(
@@ -351,9 +426,9 @@ const CreatePlan = () => {
       }
 
       if (planData?.is_incomplete && response?.is_incomplete === false) {
-        toast.success(t("meta_draft_completed_notice"), { autoClose: 5000 });
+        showSuccessToast(t("meta_draft_completed_notice"), "create-plan-success");
       } else {
-        toast.success(t("plan_created_success"), { autoClose: 4000 });
+        showSuccessToast(t("plan_created_success"), "create-plan-success");
       }
 
       reset();
@@ -361,12 +436,15 @@ const CreatePlan = () => {
       navigate("/cont");
     } catch (error) {
       console.error("Error updating plan:", error);
-      const errorMsg =
-        error?.data?.error ||
-        error?.data?.detail ||
-        (typeof error?.data === "string" ? error.data : null) ||
-        t("error_creating_plan", { action: isEditMode ? t("updating") : t("creating") });
-      toast.error(errorMsg);
+      const parsed = extractApiError(error, t, {
+        fieldMap: CREATE_PLAN_FIELD_MAP,
+        fallbackKey: "error_creating_plan",
+        fallbackParams: { action: isEditMode ? t("updating") : t("creating") },
+      });
+      applyApiErrorsToForm(parsed, setError);
+      setFormError(parsed.summary);
+      scrollToFirstError(formRef.current);
+      showErrorToast(parsed.summary, "create-plan-error");
     } finally {
       if (status === "draft") {
         setIsSavingDraft(false);
@@ -374,6 +452,13 @@ const CreatePlan = () => {
         setIsPublishing(false);
       }
     }
+  };
+
+  const handleInvalidSubmit = () => {
+    const msg = t("form_check_highlighted_fields");
+    setFormError(msg);
+    scrollToFirstError(formRef.current);
+    showErrorToast(msg, "create-plan-invalid");
   };
 
   const handleFileChange = (event) => {
@@ -403,11 +488,19 @@ const CreatePlan = () => {
   });
   // Modified by takmim: Register budget with form ref preserved alongside budgetRef
   const { ref: budgetFormRef, ...budgetRest } = register("budget", {
-    required: t("budget_required"),
-    min: { value: 0, message: t("budget_cannot_be_negative") },
-    validate: (value) =>
-      (value !== null && value !== "") || t("budget_required"),
+    validate: (value) => {
+      if (value === null || value === "" || value === undefined) {
+        return t("budget_required");
+      }
+      const num = Number(value);
+      if (!Number.isFinite(num) || num < 0) return t("budget_cannot_be_negative");
+      if (num <= 0) return t("budget_must_be_positive");
+      return true;
+    },
   });
+
+  const savedStartDate = isEditMode ? formatToDateInput(planData?.start_date) : "";
+  const savedEndDate = isEditMode ? formatToDateInput(planData?.end_date) : "";
 
   return (
     <div className="user-create-plan mx-auto max-w-5xl">
@@ -438,7 +531,8 @@ const CreatePlan = () => {
           </div>
         )}
 
-        <form className="space-y-6 rounded-[22px] border border-[#e9e6e0] bg-white p-5 shadow-[0_10px_35px_rgba(23,43,67,0.05)] sm:p-8">
+        <form ref={formRef} noValidate className="space-y-6 rounded-[22px] border border-[#e9e6e0] bg-white p-5 shadow-[0_10px_35px_rgba(23,43,67,0.05)] sm:p-8">
+          <FormAlert message={formError} />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <label className="block text-[16px] font-medium text-gray-700 mb-2">
@@ -447,14 +541,12 @@ const CreatePlan = () => {
               <input
                 type="text"
                 placeholder={t("enter_full_name")}
+                aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? "create-name-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                 {...register("name", { required: t("name_required") })}
               />
-              {errors.name && (
-                <p className="text-red-500 text-[14px] mt-1">
-                  {errors.name.message}
-                </p>
-              )}
+              <FieldError id="create-name-error" message={errors.name?.message} />
             </div>
             <div>
               <label className="block text-[16px] font-medium text-gray-700 mb-2">
@@ -463,6 +555,8 @@ const CreatePlan = () => {
               <input
                 type="email"
                 placeholder={t("enter_email")}
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? "create-email-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                 {...register("email", {
                   required: t("email_required"),
@@ -472,11 +566,7 @@ const CreatePlan = () => {
                   },
                 })}
               />
-              {errors.email && (
-                <p className="text-red-500 text-[14px] mt-1">
-                  {errors.email.message}
-                </p>
-              )}
+              <FieldError id="create-email-error" message={errors.email?.message} />
             </div>
           </div>
 
@@ -488,6 +578,8 @@ const CreatePlan = () => {
               <input
                 type="tel"
                 placeholder={t("enter_phone_number")}
+                aria-invalid={Boolean(errors.phoneNumber)}
+                aria-describedby={errors.phoneNumber ? "create-phone-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                 {...register("phoneNumber", {
                   required: t("phone_required"),
@@ -504,11 +596,7 @@ const CreatePlan = () => {
                   },
                 })}
               />
-              {errors.phoneNumber && (
-                <p className="text-red-500 text-[14px] mt-1">
-                  {errors.phoneNumber.message}
-                </p>
-              )}
+              <FieldError id="create-phone-error" message={errors.phoneNumber?.message} />
             </div>
             <div className="flex flex-row gap-4">
               <div>
@@ -516,6 +604,8 @@ const CreatePlan = () => {
                   {t("accommodation_type")}
                 </label>
                 <select
+                  aria-invalid={Boolean(errors.typeOfAccommodation)}
+                  aria-describedby={errors.typeOfAccommodation ? "create-accommodation-error" : undefined}
                   className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                   {...register("typeOfAccommodation", {
                     required: t("accommodation_required"),
@@ -524,35 +614,33 @@ const CreatePlan = () => {
                   <option value="" disabled>
                     {t("select_accommodation")}
                   </option>
-                  <option value="hotel">{t("hotel")}</option>
-                  <option value="resort">{t("resort")}</option>
-                  <option value="homestay">{t("homestay")}</option>
-                  <option value="apartment">{t("apartment")}</option>
-                  <option value="hostel">{t("hostel")}</option>
+                  {ACCOMMODATION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {t(opt.labelKey)}
+                    </option>
+                  ))}
                 </select>
-                {errors.typeOfAccommodation && (
-                  <p className="text-red-500 text-[14px] mt-1">
-                    {errors.typeOfAccommodation.message}
-                  </p>
-                )}
+                <FieldError id="create-accommodation-error" message={errors.typeOfAccommodation?.message} />
               </div>
               <div>
                 <label className="block text-[16px] font-medium text-gray-700 mb-2">
                   {t("minimum_hotel_stars")}
                 </label>
                 <select
+                  aria-invalid={Boolean(errors.minimumHotelStars)}
                   className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                   {...register("minimumHotelStars")}
                 >
-                  <option value="" disabled>
+                  <option value="">
                     {t("select_star_rating")}
                   </option>
-                  <option value="1">{t("1_star")}</option>
-                  <option value="2">{t("2_stars")}</option>
-                  <option value="3">{t("3_stars")}</option>
-                  <option value="4">{t("4_stars")}</option>
-                  <option value="5">{t("5_stars")}</option>
+                  {HOTEL_STAR_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {t(opt.labelKey)}
+                    </option>
+                  ))}
                 </select>
+                <FieldError id="create-stars-error" message={errors.minimumHotelStars?.message} />
               </div>
             </div>
           </div>
@@ -565,6 +653,8 @@ const CreatePlan = () => {
               <input
                 type="text"
                 placeholder={t("enter_here")}
+                aria-invalid={Boolean(errors.locationFrom)}
+                aria-describedby={errors.locationFrom ? "create-from-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                 {...fromRest}
                 ref={(e) => {
@@ -572,11 +662,7 @@ const CreatePlan = () => {
                   locationFromRef.current = e;
                 }}
               />
-              {errors.locationFrom && (
-                <p className="text-red-500 text-[14px] mt-1">
-                  {errors.locationFrom.message}
-                </p>
-              )}
+              <FieldError id="create-from-error" message={errors.locationFrom?.message} />
             </div>
             <div>
               <label className="block text-[16px] font-medium text-gray-700 mb-2">
@@ -585,6 +671,8 @@ const CreatePlan = () => {
               <input
                 type="text"
                 placeholder={t("enter_here")}
+                aria-invalid={Boolean(errors.locationTo)}
+                aria-describedby={errors.locationTo ? "create-to-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                 {...toRest}
                 ref={(e) => {
@@ -592,11 +680,7 @@ const CreatePlan = () => {
                   locationToRef.current = e;
                 }}
               />
-              {errors.locationTo && (
-                <p className="text-red-500 text-[14px] mt-1">
-                  {errors.locationTo.message}
-                </p>
-              )}
+              <FieldError id="create-to-error" message={errors.locationTo?.message} />
             </div>
           </div>
 
@@ -608,17 +692,25 @@ const CreatePlan = () => {
               <div className="relative">
                 <input
                   type="date"
+                  min={!isEditMode || !savedStartDate || savedStartDate >= today ? today : undefined}
+                  aria-invalid={Boolean(errors.startingDate)}
+                  aria-describedby={errors.startingDate ? "create-start-error" : undefined}
                   className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] pr-10"
                   {...register("startingDate", {
-                    required: t("starting_date_required"),
+                    validate: (val) =>
+                      validateStartDate(val, t, {
+                        requiredMessage: t("starting_date_required"),
+                        allowPastIfValue: savedStartDate || undefined,
+                      }),
+                    onChange: () => {
+                      if (getValues("endDate")) {
+                        trigger("endDate");
+                      }
+                    },
                   })}
                 />
               </div>
-              {errors.startingDate && (
-                <p className="text-red-500 text-[14px] mt-1">
-                  {errors.startingDate.message}
-                </p>
-              )}
+              <FieldError id="create-start-error" message={errors.startingDate?.message} />
             </div>
             <div>
               <div className="flex items-center justify-between mb-2">
@@ -631,9 +723,19 @@ const CreatePlan = () => {
               </div>
               <input
                 type="date"
+                min={watchedStartDate || today}
+                aria-invalid={Boolean(errors.endDate)}
+                aria-describedby={errors.endDate ? "create-end-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
-                {...register("endDate")}
+                {...register("endDate", {
+                  validate: (val) =>
+                    validateEndDate(val, getValues("startingDate"), t, {
+                      required: false,
+                      allowPastIfValue: savedEndDate || undefined,
+                    }),
+                })}
               />
+              <FieldError id="create-end-error" message={errors.endDate?.message} />
             </div>
           </div>
 
@@ -645,9 +747,22 @@ const CreatePlan = () => {
               <input
                 type="number"
                 min={0}
+                aria-invalid={Boolean(errors.adultCount)}
+                aria-describedby={errors.adultCount ? "create-adults-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
-                {...register("adultCount", { min: 0, valueAsNumber: true })}
+                {...register("adultCount", {
+                  validate: (val) => {
+                    if (val !== "" && val !== undefined && val !== null) {
+                      const n = Number(val);
+                      if (!Number.isFinite(n) || n < 0) return t("adults_cannot_be_negative");
+                    }
+                    const adults = toSafeNonNegativeInt(val, 0);
+                    const children = toSafeNonNegativeInt(getValues("childCount"), 0);
+                    return adults + children >= 1 || t("meta_travelers_required");
+                  },
+                })}
               />
+              <FieldError id="create-adults-error" message={errors.adultCount?.message} />
             </div>
             <div>
               <label className="block text-[16px] font-medium text-gray-700 mb-2">
@@ -656,24 +771,42 @@ const CreatePlan = () => {
               <input
                 type="number"
                 min={0}
+                aria-invalid={Boolean(errors.childCount)}
+                aria-describedby={errors.childCount ? "create-children-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
-                {...register("childCount", { min: 0, valueAsNumber: true })}
+                {...register("childCount", {
+                  validate: (val) => {
+                    if (val !== "" && val !== undefined && val !== null) {
+                      const n = Number(val);
+                      if (!Number.isFinite(n) || n < 0) return t("children_cannot_be_negative");
+                    }
+                    return true;
+                  },
+                  onChange: () => {
+                    trigger("adultCount");
+                  },
+                })}
               />
+              <FieldError id="create-children-error" message={errors.childCount?.message} />
             </div>
             <div>
               <label className="block text-[16px] font-medium text-gray-700 mb-2">
                 {t("category")}
               </label>
               <select
+                aria-invalid={Boolean(errors.destinationType)}
+                aria-describedby={errors.destinationType ? "create-category-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                 {...register("destinationType")}
               >
                 <option value="">{t("select_category")}</option>
-                <option value="beach">{t("beach")}</option>
-                <option value="mountain">{t("mountain")}</option>
-                <option value="relax">{t("relaxation")}</option>
-                <option value="group">{t("group")}</option>
+                {DESTINATION_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {t(opt.shortLabelKey)}
+                  </option>
+                ))}
               </select>
+              <FieldError id="create-category-error" message={errors.destinationType?.message} />
             </div>
           </div>
 
@@ -709,7 +842,10 @@ const CreatePlan = () => {
               {/* Modified by takmim: Attach both budgetFormRef and budgetRef */}
               <input
                 type="number"
+                min={1}
                 placeholder="EUR"
+                aria-invalid={Boolean(errors.budget)}
+                aria-describedby={errors.budget ? "create-budget-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                 {...budgetRest}
                 ref={(e) => {
@@ -724,33 +860,28 @@ const CreatePlan = () => {
                 }}
                 onClick={handleBudgetClick}
               />
-              {errors.budget && (
-                <p className="text-red-500 text-[14px] mt-1">
-                  {errors.budget.message}
-                </p>
-              )}
+              <FieldError id="create-budget-error" message={errors.budget?.message} />
             </div>
             <div>
               <label className="block text-[16px] font-medium text-gray-700 mb-2">
                 {t("meal_plan")}
               </label>
               <select
+                aria-invalid={Boolean(errors.mealPlan)}
+                aria-describedby={errors.mealPlan ? "create-meal-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                 {...register("mealPlan", { required: t("meal_plan_required") })}
               >
                 <option value="" disabled>
                   {t("select_meal_plan")}
                 </option>
-                <option value="none">{t("no_meals")}</option>
-                <option value="breakfast">{t("breakfast")}</option>
-                <option value="half-board">{t("half_board")}</option>
-                <option value="full-board">{t("full_board")}</option>
+                {MEAL_PLAN_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {t(opt.formLabelKey)}
+                  </option>
+                ))}
               </select>
-              {errors.mealPlan && (
-                <p className="text-red-500 text-[14px] mt-1">
-                  {errors.mealPlan.message}
-                </p>
-              )}
+              <FieldError id="create-meal-error" message={errors.mealPlan?.message} />
             </div>
           </div>
 
@@ -762,39 +893,42 @@ const CreatePlan = () => {
               <textarea
                 placeholder={t("description_placeholder")}
                 rows={4}
+                aria-invalid={Boolean(errors.description)}
+                aria-describedby={errors.description ? "create-description-error" : undefined}
                 className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] resize-none"
                 {...register("description")}
               />
+              <FieldError id="create-description-error" message={errors.description?.message} />
             </div>
           </div>
 
-          <div className="flex items-start gap-3 mt-8">
-            <input
-              type="checkbox"
-              id="confirmation"
-              className="mt-1 w-4 h-4 text-[#DD9E2C] border border-[#DD9E2C] rounded focus:ring-[#DD9E2C] hover:cursor-pointer checkbox checkbox-xs checked:text-[#DD9E2C]"
-              {...register("confirmation", {
-                required: t("confirm_information"),
-              })}
-            />
-            <label
-              htmlFor="confirmation"
-              className="text-[15px] text-gray-600 leading-relaxed"
-            >
-              {t("confirmation_text")}
-            </label>
+          <div className={`rounded-xl border p-4 ${errors.confirmation ? "border-[#b3483d] bg-[#fff8f6]" : "border-[#e9e6e0] bg-[#faf9f6]"} mt-8`}>
+            <div className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                id="confirmation"
+                aria-invalid={Boolean(errors.confirmation)}
+                aria-describedby={errors.confirmation ? "create-confirmation-error" : undefined}
+                className="mt-1 w-4 h-4 text-[#DD9E2C] border border-[#DD9E2C] rounded focus:ring-[#DD9E2C] hover:cursor-pointer checkbox checkbox-xs checked:text-[#DD9E2C]"
+                {...register("confirmation", {
+                  required: t("confirm_information"),
+                })}
+              />
+              <label
+                htmlFor="confirmation"
+                className="text-[15px] text-gray-600 leading-relaxed"
+              >
+                {t("confirmation_text")}
+              </label>
+            </div>
+            <FieldError id="create-confirmation-error" message={errors.confirmation?.message} className="pl-7" />
           </div>
-          {errors.confirmation && (
-            <p className="text-red-500 text-[14px] mt-1">
-              {errors.confirmation.message}
-            </p>
-          )}
 
           <div className="flex items-center justify-center gap-4 mt-8 pt-6">
             <button
               type="button"
-              onClick={handleSubmit((data) => onSubmit(data, planData?.status || "published"))}
-              className="min-h-12 rounded-xl bg-[#c88f2a] px-8 py-3 font-bold text-white transition-colors hover:bg-[#ad751c]"
+              onClick={handleSubmit((data) => onSubmit(data, planData?.status || "published"), handleInvalidSubmit)}
+              className="min-h-12 cursor-pointer rounded-xl bg-[#c88f2a] px-8 py-3 font-bold text-white transition-colors hover:bg-[#ad751c] disabled:opacity-60"
               disabled={isSavingDraft || isPublishing}
             >
               {isPublishing

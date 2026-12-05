@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import {
   useCreatePlanOneMutation,
+  useGetTuristProfileQuery,
+  useShowUserInpormationQuery,
   useUpdatePlanMutation,
 } from "@/redux/features/withAuth";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -9,11 +11,80 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { FaLocationDot } from "react-icons/fa6";
 import { FaArrowLeft } from "react-icons/fa";
-import { GoChevronDown } from "react-icons/go";
 import i18n from "../../../i18n.js";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import {
+  applyApiErrorsToForm,
+  extractApiError,
+  getLocalTodayISO,
+  scrollToFirstError,
+  showErrorToast,
+  showSuccessToast,
+  toSafeNonNegativeInt,
+  validateEndDate,
+  validateStartDate,
+} from "@/lib/formErrors";
+import {
+  attachCityAutocomplete,
+  isGooglePlacesReady,
+  loadGooglePlacesScript,
+} from "@/lib/googlePlaces";
+import {
+  ACCOMMODATION_OPTIONS,
+  DESTINATION_CATEGORY_OPTIONS,
+  MEAL_PLAN_OPTIONS,
+} from "@/lib/choices";
 
+const VALID_TRAVEL_TYPES = new Set([
+  "family",
+  "group",
+  "relax",
+  "adventure",
+  "honeymoon",
+  "solo",
+  "luxury",
+]);
 
-let isGoogleScriptLoaded = false;
+const POPUP_FIELD_MAP = {
+  name: "name",
+  email: "email",
+  phone_number: "phoneNumber",
+  location_from: "locationFrom",
+  location_to: "locationTo",
+  start_date: "startingDate",
+  end_date: "endingDate",
+  adult_count: "adults",
+  child_count: "children",
+  budget: "budget",
+  tourist_spots: "touristSpots",
+  description: "description",
+  destination_type: "destinationType",
+  travel_type: "travelType",
+  type_of_accommodation: "typeOfAccommodation",
+  minimum_star_hotel: "minimumHotelStars",
+  meal_plan: "mealPlan",
+  is_confirmed_request: "confirmation",
+};
+
+const STEP_1_FIELDS = new Set([
+  "locationFrom",
+  "locationTo",
+  "startingDate",
+  "endingDate",
+  "adults",
+  "children",
+  "budget",
+  "touristSpots",
+]);
+
+const STEP_2_FIELDS = new Set([
+  "destinationType",
+  "travelType",
+  "typeOfAccommodation",
+  "minimumHotelStars",
+  "mealPlan",
+  "description",
+]);
 
 const BUDGET_MAX = 20000;
 const BUDGET_STEP = 100;
@@ -34,7 +105,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
     locationTo: "",
     startingDate: "",
     endingDate: "",
-    adults: 0,
+    adults: 1,
     children: 0,
     budget: "5000",
     touristSpots: "",
@@ -53,22 +124,53 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
   const [isPublishing, setIsPublishing] = useState(false);
   const [showBudgetMessage, setShowBudgetMessage] = useState(false);
   const [hasWarningBeenShown, setHasWarningBeenShown] = useState(false);
+  const [formError, setFormError] = useState("");
+  const containerRef = useRef(null);
   const budgetRef = useRef(null);
   const [isPopupOpened, setIsPopupOpened] = useState(false);
+  const hasToken = Boolean(localStorage.getItem("access_token"));
+  const { data: userInfo } = useShowUserInpormationQuery(undefined, { skip: !hasToken });
+  const isTouristUser =
+    hasToken && (userInfo?.role === "tourist" || localStorage.getItem("role") === "tourist");
+  const { data: touristProfile } = useGetTuristProfileQuery(undefined, {
+    skip: !isTouristUser,
+  });
   const [createPlan] = useCreatePlanOneMutation();
   const [updatePlan] = useUpdatePlanMutation();
   const { state } = useLocation();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const today = getLocalTodayISO();
   const {
     register,
     handleSubmit,
     formState: { errors },
     setValue,
+    getValues,
+    setError,
     reset,
     trigger,
   } = useForm({
-    defaultValues: { budget: "5000", phoneNumber: "+373" },
+    defaultValues: {
+      name: "",
+      email: "",
+      phoneNumber: "+373",
+      locationFrom: "",
+      locationTo: "",
+      startingDate: "",
+      endingDate: "",
+      adults: 1,
+      children: 0,
+      budget: "5000",
+      touristSpots: "",
+      description: "",
+      destinationType: "",
+      typeOfAccommodation: "",
+      minimumHotelStars: "",
+      mealPlan: "",
+      travelType: "",
+      confirmation: false,
+    },
   });
   const locationFromRef = useRef(null);
   const locationToRef = useRef(null);
@@ -158,95 +260,122 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
         updateFormData(mappedKey, restoredValue);
       });
     } else if (pendingPlan) {
-      const parsed = JSON.parse(pendingPlan);
-      Object.entries(parsed).forEach(([key, value]) => {
-        const restoredValue = key === "budget"
-          ? normalizeBudget(value)
-          : key === "phoneNumber" ? value || "+373" : value;
-        setValue(key, restoredValue);
-        updateFormData(key, restoredValue);
-      });
+      try {
+        const parsed = JSON.parse(pendingPlan);
+        Object.entries(parsed).forEach(([key, value]) => {
+          // Recover legacy saved pendingPlan items where beach/mountain was stored under travelType
+          if (key === "travelType" && ["beach", "mountain"].includes(value) && !parsed.destinationType) {
+            setValue("destinationType", value);
+            updateFormData("destinationType", value);
+            return;
+          }
+          const restoredValue =
+            key === "budget"
+              ? normalizeBudget(value)
+              : key === "phoneNumber"
+                ? value || "+373"
+                : key === "adults"
+                  ? toSafeNonNegativeInt(value, 1)
+                  : key === "children"
+                    ? toSafeNonNegativeInt(value, 0)
+                    : value;
+          setValue(key, restoredValue);
+          updateFormData(key, restoredValue);
+        });
+      } catch (err) {
+        console.error("Error parsing pendingPlan:", err);
+      }
     }
   }, [state?.id, setValue]);
 
+  // Pre-fill Step 3 contact details for logged-in travelers on fresh requests
   useEffect(() => {
-    // Modified by takmim: Suppress blocking error dialog and support configurable API key
-    if (typeof window !== "undefined" && !window.gm_authFailure) {
-      window.gm_authFailure = () => {
-        console.warn(
-          "Google Maps Places API authentication error: Check API key, billing, or referrers in Google Cloud Console."
-        );
-      };
+    if (state?.id) return;
+    const touristFullName = [touristProfile?.first_name, touristProfile?.last_name]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    const fallbackEmail =
+      userInfo?.email || touristProfile?.email || localStorage.getItem("userEmail") || "";
+    const fallbackName =
+      userInfo?.name || touristFullName || localStorage.getItem("name") || "";
+    const fallbackPhone =
+      touristProfile?.phone_personal ||
+      userInfo?.phone_personal ||
+      userInfo?.phone_number ||
+      "";
+    if (!getValues("name") && fallbackName) {
+      setValue("name", fallbackName);
+    }
+    if (!getValues("email") && fallbackEmail) {
+      setValue("email", fallbackEmail);
+    }
+    const currentPhone = getValues("phoneNumber");
+    if ((!currentPhone || currentPhone === "+373") && fallbackPhone) {
+      setValue("phoneNumber", fallbackPhone);
     }
 
-    const googleMapsApiKey =
-      import.meta.env.VITE_GOOGLE_MAPS_API_KEY ||
-      "AIzaSyBIVSr8DMIg5U5P_oRIDt1j_Q32ceDQddc";
-
-    const loadGoogleMaps = () => {
-      if (!isGoogleScriptLoaded && !window.google) {
-        isGoogleScriptLoaded = true;
-        const script = document.createElement("script");
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${googleMapsApiKey}&libraries=places`;
-        script.async = true;
-        script.defer = true;
-        script.onload = () => {
-          console.log("Google Maps script loaded successfully");
-        };
-        script.onerror = () => {
-          console.error("Failed to load Google Maps API");
-          toast.error(t("google_maps_load_failed"));
-        };
-        document.head.appendChild(script);
+    setFormData((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      if (!prev.name && fallbackName) {
+        next.name = fallbackName;
+        changed = true;
       }
-    };
-    loadGoogleMaps();
-    return () => {};
+      if (!prev.email && fallbackEmail) {
+        next.email = fallbackEmail;
+        changed = true;
+      }
+      if ((!prev.phoneNumber || prev.phoneNumber === "+373") && fallbackPhone) {
+        next.phoneNumber = fallbackPhone;
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [state?.id, userInfo, touristProfile, getValues, setValue]);
+
+  useEffect(() => {
+    loadGooglePlacesScript(() => {
+      showErrorToast(t("google_maps_load_failed"), "gmaps-load");
+    });
   }, [t]);
 
   useEffect(() => {
-    const initAutocomplete = () => {
-      if (!window.google || !window.google.maps || !window.google.maps.places) {
-        console.error("Google Maps Places API is not available");
-        return;
-      }
+    let cleanupFrom = () => {};
+    let cleanupTo = () => {};
+    let timerId = null;
 
+    const bind = () => {
+      if (!isGooglePlacesReady()) return false;
       if (locationFromRef.current) {
-        const fromAutocomplete = new window.google.maps.places.Autocomplete(
-          locationFromRef.current,
-        );
-        fromAutocomplete.addListener("place_changed", () => {
-          const place = fromAutocomplete.getPlace();
-          const locationValue = place.formatted_address || place.name;
+        cleanupFrom = attachCityAutocomplete(locationFromRef.current, (locationValue) => {
           setValue("locationFrom", locationValue, { shouldValidate: true });
           updateFormData("locationFrom", locationValue);
         });
       }
-
       if (locationToRef.current) {
-        const toAutocomplete = new window.google.maps.places.Autocomplete(
-          locationToRef.current,
-        );
-        toAutocomplete.addListener("place_changed", () => {
-          const place = toAutocomplete.getPlace();
-          const locationValue = place.formatted_address || place.name;
+        cleanupTo = attachCityAutocomplete(locationToRef.current, (locationValue) => {
           setValue("locationTo", locationValue, { shouldValidate: true });
           updateFormData("locationTo", locationValue);
         });
       }
+      return Boolean(locationFromRef.current || locationToRef.current);
     };
 
-    if (window.google) {
-      setTimeout(initAutocomplete, 100);
-    } else {
-      const interval = setInterval(() => {
-        if (window.google) {
-          clearInterval(interval);
-          setTimeout(initAutocomplete, 100);
+    if (!bind()) {
+      timerId = setInterval(() => {
+        if (bind()) {
+          clearInterval(timerId);
+          timerId = null;
         }
       }, 300);
-      return () => clearInterval(interval);
     }
+
+    return () => {
+      if (timerId) clearInterval(timerId);
+      cleanupFrom();
+      cleanupTo();
+    };
   }, [setValue, currentStep]);
 
   const updateFormData = (field, value) => {
@@ -288,7 +417,12 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
     }
     const result = await trigger(fieldsToValidate);
     if (!result) {
-      toast.error(t("fill_all_required"), { toastId: "request-required-fields" });
+      const msg = t("form_check_highlighted_fields");
+      setFormError(msg);
+      scrollToFirstError(containerRef.current);
+      showErrorToast(msg, "request-required-fields");
+    } else {
+      setFormError("");
     }
     return result;
   };
@@ -301,37 +435,55 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
   };
 
   const prevStep = () => {
+    setFormError("");
     if (currentStep > 1) {
       setCurrentStep(currentStep - 1);
     }
   };
 
   const onSubmit = async (data, status) => {
+    setFormError("");
     const accessToken = localStorage.getItem("access_token");
     if (!accessToken) {
       localStorage.setItem("pendingPlan", JSON.stringify(data));
-      toast.error(t("please_login"));
+      showErrorToast(t("please_login"), "request-login-required");
       navigate("/inregistrare", { state: { fromLogin: true } });
       return;
     }
-    if (!data.adults && !data.children) {
-      toast.error(t("at_least_one_person"), { toastId: "request-travellers" });
+
+    const adults = toSafeNonNegativeInt(data.adults, 0);
+    const children = toSafeNonNegativeInt(data.children, 0);
+    if (adults + children < 1) {
+      setCurrentStep(1);
+      setError("adults", { type: "manual", message: t("at_least_one_person") });
+      setFormError(t("at_least_one_person"));
+      showErrorToast(t("at_least_one_person"), "request-travellers");
       return;
     }
+
+    const canonicalDestinationType = data.destinationType || "";
+    // Only send valid TRAVEL_TYPE_CHOICES in travel_type so translated/destination values never cause 400
+    const resolvedTravelType =
+      canonicalDestinationType === "relax" || canonicalDestinationType === "group"
+        ? canonicalDestinationType
+        : VALID_TRAVEL_TYPES.has(data.travelType)
+          ? data.travelType
+          : "";
+
     const formDataToSend = new FormData();
-    formDataToSend.append("name", data.name);
-    formDataToSend.append("email", data.email);
-    formDataToSend.append("phone_number", data.phoneNumber);
-    formDataToSend.append("location_to", data.locationTo);
-    formDataToSend.append("location_from", data.locationFrom);
-    formDataToSend.append("start_date", data.startingDate);
-    formDataToSend.append("end_date", data.endingDate);
-    formDataToSend.append("adult_count", data.adults || 0);
-    formDataToSend.append("child_count", data.children || 0);
+    formDataToSend.append("name", data.name || "");
+    formDataToSend.append("email", data.email || "");
+    formDataToSend.append("phone_number", data.phoneNumber || "");
+    formDataToSend.append("location_to", data.locationTo || "");
+    formDataToSend.append("location_from", data.locationFrom || "");
+    formDataToSend.append("start_date", data.startingDate || "");
+    formDataToSend.append("end_date", data.endingDate || "");
+    formDataToSend.append("adult_count", String(adults));
+    formDataToSend.append("child_count", String(children));
     formDataToSend.append("budget", data.budget || "");
     formDataToSend.append("description", data.description || "");
-    formDataToSend.append("travel_type", data.travelType || "");
-    formDataToSend.append("destination_type", data.destinationType || "");
+    formDataToSend.append("travel_type", resolvedTravelType);
+    formDataToSend.append("destination_type", canonicalDestinationType);
     formDataToSend.append(
       "type_of_accommodation",
       data.typeOfAccommodation || "",
@@ -353,14 +505,13 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
       } else {
         setIsPublishing(true);
       }
-      let response;
       if (state?.id) {
-        response = await updatePlan({
+        await updatePlan({
           id: state.id,
           updates: formDataToSend,
         }).unwrap();
       } else {
-        response = await createPlan(formDataToSend).unwrap();
+        await createPlan(formDataToSend).unwrap();
       }
 
       if (typeof window !== "undefined") {
@@ -369,7 +520,8 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
       }
       toast.dismiss("request-required-fields");
       toast.dismiss("request-travellers");
-      toast.success(t("plan_submitted_success"), { autoClose: 4000 });
+      toast.dismiss("request-submit-error");
+      showSuccessToast(t("plan_submitted_success"), "request-submit-success");
 
       reset();
       setSelectedFile(null);
@@ -378,7 +530,30 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
       closeForm();
     } catch (error) {
       console.error("API Error:", error);
-      toast.error(t("error_submitting"));
+      const parsed = extractApiError(error, t, {
+        fieldMap: POPUP_FIELD_MAP,
+        fallbackKey: "error_submitting",
+      });
+      applyApiErrorsToForm(parsed, setError);
+      setFormError(parsed.summary);
+
+      // Navigate back to the step containing the invalid field so the user can see and fix it directly
+      if (parsed.firstField && STEP_1_FIELDS.has(parsed.firstField)) {
+        setCurrentStep(1);
+        showErrorToast(
+          `${t("step_has_errors_redirect", { step: 1 })} ${parsed.summary}`,
+          "request-submit-error",
+        );
+      } else if (parsed.firstField && STEP_2_FIELDS.has(parsed.firstField)) {
+        setCurrentStep(6);
+        showErrorToast(
+          `${t("step_has_errors_redirect", { step: 2 })} ${parsed.summary}`,
+          "request-submit-error",
+        );
+      } else {
+        showErrorToast(parsed.summary, "request-submit-error");
+      }
+      scrollToFirstError(containerRef.current);
     } finally {
       if (status === "draft") {
         setIsSavingDraft(false);
@@ -407,6 +582,13 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
     required: t("location_to_required"),
   });
 
+  const { ref: budgetFormRef, ...budgetRest } = register("budget", {
+    required: t("budget_required"),
+    validate: (value) => Number(value) > 0 || t("budget_must_be_positive"),
+  });
+
+  const { ref: touristSpotsFormRef, ...touristSpotsRest } = register("touristSpots");
+
   const handleUiStep1Next = async () => {
     if (!formData.children) {
       setValue("children", 0);
@@ -416,13 +598,28 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
     const visibleFields = ["locationFrom", "locationTo", "startingDate", "endingDate", "adults", "budget"];
     const result = await trigger(visibleFields);
     if (!result) {
-      toast.error(t("fill_all_required"), { toastId: "request-required-fields" });
+      const msg = t("form_check_highlighted_fields");
+      setFormError(msg);
+      scrollToFirstError(containerRef.current);
+      showErrorToast(msg, "request-required-fields");
       return;
     }
+    setFormError("");
     setCurrentStep(6);
   };
 
   const handleContactSubmit = async () => {
+    setFormError("");
+    // Re-check Step 1 required fields in case an older pendingPlan skipped Step 1
+    const step1Valid = await trigger(["locationFrom", "locationTo", "startingDate", "endingDate", "adults", "budget"]);
+    if (!step1Valid) {
+      setCurrentStep(1);
+      const msg = t("step_has_errors_redirect", { step: 1 });
+      setFormError(msg);
+      scrollToFirstError(containerRef.current);
+      showErrorToast(msg, "request-required-fields");
+      return;
+    }
     updateFormData("confirmation", true);
     setValue("confirmation", true, { shouldValidate: true });
     const valid = await validateStep(5);
@@ -431,7 +628,10 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
       (data) => onSubmit(data, "published"),
       (formErrors) => {
         console.error("Form validation errors:", formErrors);
-        toast.error(t("fill_all_required"), { toastId: "request-required-fields" });
+        const msg = t("form_check_highlighted_fields");
+        setFormError(msg);
+        scrollToFirstError(containerRef.current);
+        showErrorToast(msg, "request-required-fields");
       }
     )();
   };
@@ -441,10 +641,12 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
     if (!step3Valid) return;
     const step4Valid = await validateStep(4);
     if (!step4Valid) return;
+    setFormError("");
     setCurrentStep(5);
   };
 
   const handleSkipDetails = () => {
+    setFormError("");
     setValue("typeOfAccommodation", "");
     setValue("minimumHotelStars", "");
     setValue("mealPlan", "");
@@ -475,23 +677,25 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
     </div>
   );
 
+  // Wrap pill text in <span> so browser Google Translate does not interfere with React click state or value tracking
   const PillButton = ({ label, active, onClick }) => (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
-      className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 ${
+      className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-200 cursor-pointer ${
         active
           ? "bg-[#DD9E2C] text-white border-[#DD9E2C]"
           : "bg-white text-gray-600 border-gray-300 hover:border-[#DD9E2C]"
       }`}
     >
-      {label}
+      <span>{label}</span>
     </button>
   );
 
   return (
     // Modified by takmim: Removed transition-all duration-300 to prevent animation clash / white flicker
-    <div className="w-full max-w-2xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden">
+    <div ref={containerRef} className="request-popup-form w-full max-w-2xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden">
       {/* ── Progress Header ─────────────────────────────────────────────── */}
       <div className="px-5 pt-5 pb-3">
         <div className="flex items-center justify-between mb-1">
@@ -509,6 +713,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
       </div>
 
       <div className="px-5 pb-5 relative" style={{ zIndex: 1000 }}>
+        <FormAlert message={formError} className="mb-4" />
         {uiStep === 1 && (
           <div className="space-y-4">
             <div>
@@ -533,6 +738,8 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                       type="text"
                       placeholder={t("departure_from")}
                       defaultValue={formData.locationFrom}
+                      aria-invalid={Boolean(errors.locationFrom)}
+                      aria-describedby={errors.locationFrom ? "popup-locationFrom-error" : undefined}
                       onChange={(e) => {
                         updateFormData("locationFrom", e.target.value);
                         setValue("locationFrom", e.target.value, { shouldValidate: true });
@@ -544,9 +751,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                       className="w-full pl-9 pr-3 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] focus:border-transparent text-sm transition-all duration-200"
                     />
                   </div>
-                  {errors.locationFrom && (
-                    <span className="text-red-500 text-xs mt-1">{errors.locationFrom.message}</span>
-                  )}
+                  <FieldError id="popup-locationFrom-error" message={errors.locationFrom?.message} />
                 </div>
 
                 {/* Where To (locationTo) - REQUIRED */}
@@ -563,6 +768,8 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                       type="text"
                       placeholder={t("destination_placeholder")}
                       defaultValue={formData.locationTo}
+                      aria-invalid={Boolean(errors.locationTo)}
+                      aria-describedby={errors.locationTo ? "popup-locationTo-error" : undefined}
                       onChange={(e) => {
                         updateFormData("locationTo", e.target.value);
                         setValue("locationTo", e.target.value, { shouldValidate: true });
@@ -574,9 +781,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                       className="w-full pl-9 pr-3 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] focus:border-transparent text-sm transition-all duration-200"
                     />
                   </div>
-                  {errors.locationTo && (
-                    <span className="text-red-500 text-xs mt-1">{errors.locationTo.message}</span>
-                  )}
+                  <FieldError id="popup-locationTo-error" message={errors.locationTo?.message} />
                 </div>
               </div>
 
@@ -584,39 +789,54 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                 {/* Start Date */}
                 <div>
                   <label className="block text-[10px] font-bold text-gray-800 uppercase tracking-wider mb-1">
-                    {t("start_date")}
+                    {t("start_date")} <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
                     <input
                       {...register("startingDate", {
-                        required: t("starting_date_required"),
+                        validate: (val) =>
+                          validateStartDate(val, t, {
+                            requiredMessage: t("starting_date_required"),
+                          }),
                       })}
                       type="date"
+                      min={today}
                       defaultValue={formData.startingDate}
+                      aria-invalid={Boolean(errors.startingDate)}
+                      aria-describedby={errors.startingDate ? "popup-startingDate-error" : undefined}
                       onChange={(e) => {
-                        setValue("startingDate", e.target.value, { shouldDirty: true, shouldValidate: true });
-                        updateFormData("startingDate", e.target.value);
+                        const val = e.target.value;
+                        setValue("startingDate", val, { shouldDirty: true, shouldValidate: true });
+                        updateFormData("startingDate", val);
+                        if (formData.endingDate) {
+                          trigger("endingDate");
+                        }
                       }}
                       className="date-input w-full pl-3 pr-2 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-0 focus:border-transparent text-sm transition-all duration-200"
                     />
                   </div>
-                  {errors.startingDate && (
-                    <span className="text-red-500 text-xs mt-1">{errors.startingDate.message}</span>
-                  )}
+                  <FieldError id="popup-startingDate-error" message={errors.startingDate?.message} />
                 </div>
 
                 {/* End Date */}
                 <div>
                   <label className="block text-[10px] font-bold text-gray-800 uppercase tracking-wider mb-1">
-                    {t("end_date")}
+                    {t("end_date")} <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
                     <input
                       {...register("endingDate", {
-                        required: t("ending_date_required"),
+                        validate: (val) =>
+                          validateEndDate(val, formData.startingDate, t, {
+                            required: true,
+                            requiredMessage: t("ending_date_required"),
+                          }),
                       })}
                       type="date"
+                      min={formData.startingDate || today}
                       defaultValue={formData.endingDate}
+                      aria-invalid={Boolean(errors.endingDate)}
+                      aria-describedby={errors.endingDate ? "popup-endingDate-error" : undefined}
                       onChange={(e) => {
                         setValue("endingDate", e.target.value, { shouldDirty: true, shouldValidate: true });
                         updateFormData("endingDate", e.target.value);
@@ -624,9 +844,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                       className="date-input w-full pl-3 pr-2 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-0 focus:border-transparent text-sm transition-all duration-200"
                     />
                   </div>
-                  {errors.endingDate && (
-                    <span className="text-red-500 text-xs mt-1">{errors.endingDate.message}</span>
-                  )}
+                  <FieldError id="popup-endingDate-error" message={errors.endingDate?.message} />
                 </div>
 
                 {/* Travelers row */}
@@ -636,13 +854,17 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                   </label>
                   <div className="flex items-center gap-4">
                     {/* Adults counter */}
-                    <div className="flex items-center w-full justify-between bg-gray-50 border border-gray-100 rounded-xl px-3 py-[6px]">
+                    <div
+                      className={`flex items-center w-full justify-between bg-gray-50 border rounded-xl px-3 py-[6px] ${
+                        errors.adults ? "border-[#b3483d] bg-[#fff8f6]" : "border-gray-100"
+                      }`}
+                    >
                       <button
                         type="button"
                         onClick={() => {
-                          const val = Math.max(0, (parseInt(formData.adults) || 0) - 1);
+                          const val = Math.max(0, toSafeNonNegativeInt(formData.adults, 1) - 1);
                           updateFormData("adults", val);
-                          setValue("adults", val);
+                          setValue("adults", val, { shouldValidate: true });
                         }}
                         className="w-7 h-7 rounded-full flex items-center justify-center text-gray-600 cursor-pointer transition-colors font-bold text-lg leading-none"
                       >
@@ -651,13 +873,24 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                       <input
                         {...register("adults", {
                           required: t("adults_required"),
-                          min: { value: 0, message: t("adults_negative") },
+                          validate: (val) => {
+                            if (val === "" || val === null || val === undefined) {
+                              return t("adults_required");
+                            }
+                            const num = Number(val);
+                            if (!Number.isFinite(num) || num < 0) return t("adults_negative");
+                            const total = Math.floor(num) + toSafeNonNegativeInt(formData.children, 0);
+                            return total >= 1 || t("at_least_one_person");
+                          },
                         })}
                         type="number"
+                        min={1}
                         value={formData.adults}
+                        aria-invalid={Boolean(errors.adults)}
+                        aria-describedby={errors.adults ? "popup-adults-error" : undefined}
                         onChange={(e) => {
                           updateFormData("adults", e.target.value);
-                          setValue("adults", e.target.value);
+                          setValue("adults", e.target.value, { shouldValidate: true });
                         }}
                         className="w-8 text-center bg-transparent text-base font-semibold focus:outline-none border-none"
                         style={{ MozAppearance: "textfield" }}
@@ -665,9 +898,9 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                       <button
                         type="button"
                         onClick={() => {
-                          const val = (parseInt(formData.adults) || 0) + 1;
+                          const val = toSafeNonNegativeInt(formData.adults, 0) + 1;
                           updateFormData("adults", val);
-                          setValue("adults", val);
+                          setValue("adults", val, { shouldValidate: true });
                         }}
                         className="w-7 h-7 rounded-full flex items-center justify-center text-gray-600 cursor-pointer transition-colors font-bold text-lg leading-none"
                       >
@@ -684,9 +917,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                       value={formData.children}
                     />
                   </div>
-                  {errors.adults && (
-                    <span className="text-red-500 text-xs mt-1">{errors.adults.message}</span>
-                  )}
+                  <FieldError id="popup-adults-error" message={errors.adults?.message} />
                 </div>
               </div>
             </div>
@@ -702,29 +933,29 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                 </span>
               </div>
               <input
-                {...register("budget", {
-                  required: t("budget_required"),
-                })}
+                {...budgetRest}
                 id="request-budget"
                 type="range"
-                min={0}
+                min={100}
                 max={BUDGET_MAX}
                 step={BUDGET_STEP}
                 value={formData.budget || 5000}
+                aria-invalid={Boolean(errors.budget)}
                 onChange={(e) => {
                   const value = e.target.value;
                   updateFormData("budget", value);
                   setValue("budget", value, { shouldValidate: true });
                 }}
-                ref={budgetRef}
+                ref={(el) => {
+                  budgetFormRef(el);
+                  budgetRef.current = el;
+                }}
                 className="w-full h-2 rounded-full appearance-none cursor-pointer"
                 style={{
                   background: `linear-gradient(to right, #DD9E2C ${((parseInt(formData.budget || 5000)) / BUDGET_MAX) * 100}%, #e5e7eb ${((parseInt(formData.budget || 5000)) / BUDGET_MAX) * 100}%)`,
                 }}
               />
-              {errors.budget && (
-                <span className="text-red-500 text-xs mt-1">{errors.budget.message}</span>
-              )}
+              <FieldError id="popup-budget-error" message={errors.budget?.message} />
             </div>
 
             {/* Places to visit (touristSpots) - OPTIONAL */}
@@ -738,7 +969,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                 </span>
               </div>
               <input
-                {...register("touristSpots")}
+                {...touristSpotsRest}
                 type="text"
                 placeholder={t("enter_here")}
                 defaultValue={formData.touristSpots || ""}
@@ -747,6 +978,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                   setValue("touristSpots", e.target.value);
                 }}
                 ref={(e) => {
+                  touristSpotsFormRef(e);
                   touristSpotsRef.current = e;
                 }}
                 className="w-full px-3 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] focus:border-transparent text-sm transition-all duration-200"
@@ -813,15 +1045,15 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                 type="text"
                 placeholder={t("full_name")}
                 defaultValue={formData.name}
+                aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? "popup-name-error" : undefined}
                 onChange={(e) => {
                   setValue("name", e.target.value, { shouldDirty: true, shouldValidate: true });
                   updateFormData("name", e.target.value);
                 }}
                 className="w-full px-3 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] focus:border-transparent text-sm transition-all duration-200"
               />
-              {errors.name && (
-                <span className="text-red-500 text-xs mt-1">{errors.name.message}</span>
-              )}
+              <FieldError id="popup-name-error" message={errors.name?.message} />
             </div>
 
             {/* Email + Phone row */}
@@ -841,15 +1073,15 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                   type="email"
                   placeholder="email@example.com"
                   defaultValue={formData.email}
+                  aria-invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? "popup-email-error" : undefined}
                   onChange={(e) => {
                     setValue("email", e.target.value, { shouldDirty: true, shouldValidate: true });
                     updateFormData("email", e.target.value);
                   }}
                   className="w-full px-3 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] focus:border-transparent text-sm transition-all duration-200"
                 />
-                {errors.email && (
-                  <span className="text-red-500 text-xs mt-1">{errors.email.message}</span>
-                )}
+                <FieldError id="popup-email-error" message={errors.email?.message} />
               </div>
               <div>
                 <label htmlFor="request-phone" className="block text-[10px] font-bold text-gray-800 uppercase tracking-wider mb-1">
@@ -876,15 +1108,15 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                   autoComplete="tel"
                   placeholder={t("phone_number")}
                   defaultValue={formData.phoneNumber}
+                  aria-invalid={Boolean(errors.phoneNumber)}
+                  aria-describedby={errors.phoneNumber ? "popup-phone-error" : undefined}
                   onChange={(e) => {
                     setValue("phoneNumber", e.target.value, { shouldDirty: true, shouldValidate: true });
                     updateFormData("phoneNumber", e.target.value);
                   }}
                   className="w-full px-3 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] focus:border-transparent text-sm transition-all duration-200"
                 />
-                {errors.phoneNumber && (
-                  <span className="text-red-500 text-xs mt-1">{errors.phoneNumber.message}</span>
-                )}
+                <FieldError id="popup-phone-error" message={errors.phoneNumber?.message} />
               </div>
             </div>
 
@@ -929,33 +1161,27 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
               </h2>
             </div>
 
-            {/* Trip Type */}
+            {/* Trip Type -> canonical destinationType PillButtons (immune to Google Translate DOM mutation) */}
             <div>
-              <label className="block text-[10px] font-bold text-gray-800 uppercase tracking-wider mb-1">
+              <label className="block text-[10px] font-bold text-gray-800 uppercase tracking-wider mb-2">
                 {t("trip_type")}
               </label>
-              <div className="relative">
-                <select
-                  {...register("travelType")}
-                  defaultValue={formData.travelType}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    updateFormData("travelType", value);
-                    setValue("travelType", value);
-                  }}
-                  className="w-full px-3 py-2.5 border border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] focus:border-transparent text-sm appearance-none transition-all duration-200"
-                >
-                  <option value="">{t("select_trip_type")}</option>
-                  <option value="beach">{t("beach_trips")}</option>
-                  <option value="mountain">{t("mountain_adventures")}</option>
-                  <option value="relax">{t("relaxing_tours")}</option>
-                  <option value="group">{t("group_packages")}</option>
-                  <option value="">{t("not_specified")}</option>
-                </select>
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-800">
-                  <GoChevronDown />
-                </span>
+              <div className="flex flex-wrap gap-2">
+                {DESTINATION_CATEGORY_OPTIONS.map((opt) => (
+                  <PillButton
+                    key={opt.value}
+                    label={t(opt.labelKey)}
+                    active={formData.destinationType === opt.value}
+                    onClick={() => {
+                      const newValue = formData.destinationType === opt.value ? "" : opt.value;
+                      updateFormData("destinationType", newValue);
+                      setValue("destinationType", newValue);
+                    }}
+                  />
+                ))}
               </div>
+              <input {...register("travelType")} type="hidden" value={formData.travelType} />
+              <FieldError id="popup-destinationType-error" message={errors.destinationType?.message || errors.travelType?.message} />
             </div>
 
             <div>
@@ -965,16 +1191,10 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                     {t("accommodation_preferences")}
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    {[
-                      { value: "hotel", label: t("hotel") },
-                      { value: "resort", label: t("resort") },
-                      { value: "homestay", label: t("homestay") },
-                      { value: "apartment", label: t("apartment") },
-                      { value: "hostel", label: t("hostel") },
-                    ].map((opt) => (
+                    {ACCOMMODATION_OPTIONS.map((opt) => (
                       <PillButton
                         key={opt.value}
-                        label={opt.label}
+                        label={t(opt.labelKey)}
                         active={formData.typeOfAccommodation === opt.value}
                         onClick={() => {
                           const current = formData.typeOfAccommodation;
@@ -1018,15 +1238,10 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                 {t("meal_plan")}
               </label>
               <div className="flex flex-wrap gap-2">
-                {[
-                  { value: "none", label: t("meal_none") },
-                  { value: "breakfast", label: t("meal_breakfast") },
-                  { value: "half-board", label: t("meal_half_board") },
-                  { value: "full-board", label: t("meal_full_board") },
-                ].map((opt) => (
+                {MEAL_PLAN_OPTIONS.map((opt) => (
                   <PillButton
                     key={opt.value}
-                    label={opt.label}
+                    label={t(opt.popupLabelKey)}
                     active={formData.mealPlan === opt.value}
                     onClick={() => {
                       updateFormData("mealPlan", opt.value);
@@ -1055,7 +1270,10 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
                 placeholder={t("description_placeholder")}
                 rows={3}
                 defaultValue={formData.description}
-                onChange={(e) => updateFormData("description", e.target.value)}
+                onChange={(e) => {
+                  updateFormData("description", e.target.value);
+                  setValue("description", e.target.value);
+                }}
                 className="w-full px-3 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#DD9E2C] focus:border-transparent resize-none text-sm transition-all duration-200"
               />
             </div>

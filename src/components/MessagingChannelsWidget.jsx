@@ -3,6 +3,7 @@ import { Bell, Loader2, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify";
 import { router } from "@/routes/routes.jsx";
+import { extractApiError, showErrorToast } from "@/lib/formErrors";
 import {
   useDisconnectTelegramMutation,
   useDisconnectWhatsappMutation,
@@ -409,8 +410,13 @@ export default function MessagingChannelsWidget() {
         setAwaitingChannels((prev) => ({ ...prev, [channel]: true }));
       }
     } catch (err) {
-      const msg = err?.data?.error || err?.data?.message;
-      toast.error(typeof msg === "string" ? msg : t("channels_link_error", { channel: label }));
+      showErrorToast(
+        extractApiError(err, t, {
+          fallbackKey: "channels_link_error",
+          fallbackParams: { channel: label },
+        }).summary,
+        "channels-link-error",
+      );
     }
   };
 
@@ -424,8 +430,13 @@ export default function MessagingChannelsWidget() {
       }
       toast.success(t("channels_toggle_success", { channel: label }));
     } catch (err) {
-      const msg = err?.data?.error || err?.data?.message;
-      toast.error(typeof msg === "string" ? msg : t("channels_action_error", { channel: label }));
+      showErrorToast(
+        extractApiError(err, t, {
+          fallbackKey: "channels_action_error",
+          fallbackParams: { channel: label },
+        }).summary,
+        "channels-toggle-error",
+      );
     }
   };
 
@@ -439,8 +450,13 @@ export default function MessagingChannelsWidget() {
       }
       toast.success(t("channels_disconnect_success", { channel: label }));
     } catch (err) {
-      const msg = err?.data?.error || err?.data?.message;
-      toast.error(typeof msg === "string" ? msg : t("channels_action_error", { channel: label }));
+      showErrorToast(
+        extractApiError(err, t, {
+          fallbackKey: "channels_action_error",
+          fallbackParams: { channel: label },
+        }).summary,
+        "channels-disconnect-error",
+      );
     }
   };
 

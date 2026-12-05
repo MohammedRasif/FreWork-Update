@@ -6,6 +6,8 @@ import { useLogInMutation } from "@/redux/features/baseApi";
 import { useTranslation } from "react-i18next";
 import AuthLayout, { authInputClass } from "./AuthLayout";
 import { getAgencyAccountPath } from "@/lib/agencyOnboarding";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import { applyApiErrorsToForm, extractApiError } from "@/lib/formErrors";
 
 function Login() {
   const { t } = useTranslation();
@@ -15,7 +17,7 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [login, { isLoading }] = useLogInMutation();
-  const { register, handleSubmit, formState: { errors } } = useForm();
+  const { register, handleSubmit, setError, formState: { errors } } = useForm();
 
   const onSubmit = async (data) => {
     try {
@@ -33,18 +35,18 @@ function Login() {
       const needsAgencyOnboarding = profile?.role === "agency" && (!profile.agency_is_verified || !profile.is_profile_complete || profile.agency_is_rejected);
       navigate(needsAgencyOnboarding ? getAgencyAccountPath(profile) : redirect, { replace: true });
     } catch (error) {
-      const message = error?.data?.message;
-      setErrorMessage(typeof message === "string" ? message : t("login_error"));
+      const parsed = extractApiError(error, t, {
+        fieldMap: { email: "email", password: "password" },
+        fallbackKey: "login_error",
+      });
+      applyApiErrorsToForm(parsed, setError);
+      setErrorMessage(parsed.summary);
     }
   };
 
   return (
     <AuthLayout title={t("auth_login_title")} description={t("auth_login_description")}>
-      {errorMessage && (
-        <div role="alert" className="mb-5 rounded-xl border border-[#f1c9c3] bg-[#fff5f3] px-4 py-3 text-sm text-[#a13b32]">
-          {errorMessage}
-        </div>
-      )}
+      <FormAlert message={errorMessage} className="mb-5" />
       <form onSubmit={handleSubmit(onSubmit)} onChange={() => setErrorMessage("")} className="space-y-5" noValidate>
         <div>
           <label htmlFor="login-email" className="mb-2 block text-sm font-semibold text-[#34485c]">{t("email_address_label")}</label>
@@ -64,7 +66,7 @@ function Login() {
               })}
             />
           </div>
-          {errors.email && <p id="login-email-error" role="alert" className="mt-1.5 text-xs text-[#b3483d]">{errors.email.message}</p>}
+          {errors.email && <FieldError id="login-email-error" message={errors.email.message} />}
         </div>
 
         <div>
@@ -88,7 +90,7 @@ function Login() {
               {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
           </div>
-          {errors.password && <p id="login-password-error" role="alert" className="mt-1.5 text-xs text-[#b3483d]">{errors.password.message}</p>}
+          {errors.password && <FieldError id="login-password-error" message={errors.password.message} />}
         </div>
 
         <div className="flex justify-end">

@@ -6,6 +6,7 @@ import "react-toastify/dist/ReactToastify.css";
 import { ArrowDownRight, ArrowUpRight, BadgeCheck, Building2, Check, CircleAlert, Compass, HandCoins, LoaderCircle, RotateCcw, Users } from "lucide-react";
 import { useShowSubscriptionDataQuery, useSubscriptionMutation } from "@/redux/features/withAuth";
 import { localizedContent } from "@/lib/localizedContent";
+import { extractApiError, showErrorToast } from "@/lib/formErrors";
 
 function PlanFeatures({ features, t }) {
   return (
@@ -120,7 +121,10 @@ function Pricing() {
       if (response?.checkout_url) window.location.href = response.checkout_url;
       else toast.success(t("subscription_success"));
     } catch (error) {
-      toast.error(error?.data?.detail || t("failed_to_process_subscription"));
+      showErrorToast(
+        extractApiError(error, t, { fallbackKey: "failed_to_process_subscription" }).summary,
+        "subscription-checkout-error",
+      );
     } finally {
       setSubscribingPlanKey(null);
     }

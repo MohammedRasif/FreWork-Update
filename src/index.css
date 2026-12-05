@@ -683,6 +683,17 @@ body:has(:is(.home-page, .contact-page, .tour-plans-page, .accepted-offers-page,
   box-shadow: 0 0 0 3px rgba(200, 143, 42, 0.14);
 }
 
+/* Explicit unlayered invalid states so form field errors always display clear red borders */
+:is(.user-create-plan, .user-edit-profile, .agency-profile-edit, .agency-offer-modal, .request-popup-form) :is(input:not([type="checkbox"]):not([type="file"]):not(.PhoneInputInput), select:not(.PhoneInputCountrySelect), textarea)[aria-invalid="true"] {
+  border-color: #b3483d !important;
+  background-color: #fff8f6 !important;
+}
+
+:is(.user-create-plan, .user-edit-profile, .agency-profile-edit, .agency-offer-modal, .request-popup-form) :is(input:not([type="checkbox"]):not([type="file"]):not(.PhoneInputInput), select:not(.PhoneInputCountrySelect), textarea)[aria-invalid="true"]:focus {
+  border-color: #b3483d !important;
+  box-shadow: 0 0 0 3px rgba(179, 72, 61, 0.16) !important;
+}
+
 /* Shared notifications remain mounted across home and dashboard navigation. */
 .site-notifications.Toastify__toast-container {
   width: min(380px, calc(100vw - 32px));

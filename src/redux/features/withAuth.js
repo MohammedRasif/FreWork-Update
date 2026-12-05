@@ -145,7 +145,8 @@ export const sqQuery = createApi({
         method: "POST",
         body: data,
       }),
-      invalidatesTags: ["createPlanOne"],
+      // Invalidate TourPlan list cache so /cont reflects newly submitted requests immediately
+      invalidatesTags: ["TourPlan", "createPlanOne"],
     }),
     // Modified by takmim: Support lookup by slug or id, and invalidate TourPlan cache on plan edit
     updatePlan: builder.mutation({

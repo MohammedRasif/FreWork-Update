@@ -1,19 +1,38 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
 import { IoArrowBack } from "react-icons/io5";
 import {
   useGetTuristProfileQuery,
   useUpdateTuristProfileMutation,
 } from "@/redux/features/withAuth";
-import { toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
 import { useTranslation } from "react-i18next";
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 import flags from "react-phone-number-input/flags";
 import ruLabels from "react-phone-number-input/locale/ru.json";
 import "react-phone-number-input/style.css";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import { extractApiError, scrollToFirstError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
+
+const PROFILE_FIELD_MAP = {
+  first_name: "firstName",
+  last_name: "lastName",
+  phone_personal: "phonePersonal",
+  bio: "describeYourself",
+  profession: "profession",
+  education: "education",
+  gender: "gender",
+  age: "age",
+  language: "language",
+  profile_picture: "picture",
+  address_house_no: "houseNo",
+  address_road_no: "roadNo",
+  address_city: "townCity",
+  address_postal_code: "postalCode",
+  address_country: "country",
+  phone_home: "phoneHome",
+};
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB in bytes
 
@@ -55,9 +74,7 @@ function ProfilePhoneInput({ id, label, value, error, onChange, onBlur, placehol
         />
       </div>
       {error && (
-        <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-[#b3483d]">
-          {error}
-        </p>
+        <FieldError id={`${id}-error`} message={error} />
       )}
     </div>
   );
@@ -91,6 +108,9 @@ function UserEditProfile() {
 
   const [pictureError, setPictureError] = useState("");
   const [phoneErrors, setPhoneErrors] = useState({ phonePersonal: "", phoneHome: "" });
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [formError, setFormError] = useState("");
+  const formRef = useRef(null);
 
   // Populate form with profile data
   useEffect(() => {
@@ -120,6 +140,8 @@ function UserEditProfile() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
+    setFieldErrors((prev) => (prev[name] ? { ...prev, [name]: "" } : prev));
+    if (formError) setFormError("");
   };
 
   const handlePhoneChange = (field, value) => {
@@ -146,7 +168,7 @@ function UserEditProfile() {
         e.target.value = null;
         toast.warn(t("file_too_large"), {
           position: "top-right",
-          autoClose: 3000,
+          autoClose: 3500,
         });
         return;
       }
@@ -157,10 +179,22 @@ function UserEditProfile() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setFormError("");
+    setFieldErrors({});
 
     if (formData.picture && formData.picture.size > MAX_FILE_SIZE) {
       setPictureError(t("file_too_large"));
+      setFormError(t("file_too_large"));
+      showErrorToast(t("file_too_large"), "profile-picture-error");
       return;
+    }
+
+    const nextFieldErrors = {};
+    if (formData.age !== "" && formData.age !== null && formData.age !== undefined) {
+      const parsedAge = Number(formData.age);
+      if (!Number.isInteger(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+        nextFieldErrors.age = t("age_invalid_range");
+      }
     }
 
     const nextPhoneErrors = {
@@ -168,8 +202,13 @@ function UserEditProfile() {
       phoneHome: validateOptionalPhone(formData.phoneHome, t),
     };
     setPhoneErrors(nextPhoneErrors);
-    if (nextPhoneErrors.phonePersonal || nextPhoneErrors.phoneHome) {
-      toast.error(t("invalid_phone"), { position: "top-right", autoClose: 3000 });
+    setFieldErrors(nextFieldErrors);
+
+    if (nextPhoneErrors.phonePersonal || nextPhoneErrors.phoneHome || Object.keys(nextFieldErrors).length > 0) {
+      const msg = nextFieldErrors.age || t("invalid_phone");
+      setFormError(msg);
+      scrollToFirstError(formRef.current);
+      showErrorToast(msg, "profile-validation-error");
       return;
     }
 
@@ -180,7 +219,7 @@ function UserEditProfile() {
     payload.append("bio", formData.describeYourself);
     payload.append("profession", formData.profession);
     payload.append("education", formData.education);
-    payload.append("gender", formData.gender.toLowerCase());
+    payload.append("gender", String(formData.gender || "").toLowerCase());
     payload.append("age", formData.age);
     payload.append("language", formData.language);
     payload.append("address_house_no", formData.houseNo);
@@ -193,24 +232,23 @@ function UserEditProfile() {
 
     try {
       await updateUser(payload).unwrap();
-      toast.success(t("profile_updated"), {
-        position: "top-right",
-        autoClose: 3000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-      });
+      showSuccessToast(t("profile_updated"), "tourist-profile-updated");
     } catch (err) {
       console.error(err);
-      toast.error(t("error_updating_profile"), {
-        position: "top-right",
-        autoClose: 3000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
+      const parsed = extractApiError(err, t, {
+        fieldMap: PROFILE_FIELD_MAP,
+        fallbackKey: "error_updating_profile",
       });
+      if (parsed.fieldErrors.phonePersonal || parsed.fieldErrors.phoneHome) {
+        setPhoneErrors((prev) => ({
+          phonePersonal: parsed.fieldErrors.phonePersonal || prev.phonePersonal,
+          phoneHome: parsed.fieldErrors.phoneHome || prev.phoneHome,
+        }));
+      }
+      setFieldErrors(parsed.fieldErrors);
+      setFormError(parsed.summary);
+      scrollToFirstError(formRef.current);
+      showErrorToast(parsed.summary, "tourist-profile-error");
     }
   };
 
@@ -234,7 +272,8 @@ function UserEditProfile() {
         {t("welcome")}, <span className="font-normal">{t("edit_profile_details")}</span>
       </h1>
 
-      <form onSubmit={handleSubmit} className="rounded-[22px] border border-[#e9e6e0] bg-white p-5 shadow-[0_10px_35px_rgba(23,43,67,0.05)] sm:p-8">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="rounded-[22px] border border-[#e9e6e0] bg-white p-5 shadow-[0_10px_35px_rgba(23,43,67,0.05)] sm:p-8">
+        <FormAlert message={formError} className="mb-5" />
         {/* Personal Information */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 lg:gap-5 mb-4">
           {/* First Name */}
@@ -301,14 +340,19 @@ function UserEditProfile() {
                 <label className="block text-gray-700 font-medium text-sm sm:text-base lg:text-base mb-1">
                   {t("gender")}
                 </label>
-                <input
-                  type="text"
+                <select
                   name="gender"
-                  value={formData.gender}
+                  value={String(formData.gender || "").toLowerCase()}
                   onChange={handleChange}
+                  aria-invalid={Boolean(fieldErrors.gender)}
                   className="w-full p-2 border rounded bg-white text-sm sm:text-base lg:text-base focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
-                  placeholder={t("enter_here")}
-                />
+                >
+                  <option value="">{t("gender_select_placeholder")}</option>
+                  <option value="male">{t("gender_male")}</option>
+                  <option value="female">{t("gender_female")}</option>
+                  <option value="other">{t("gender_other")}</option>
+                </select>
+                <FieldError message={fieldErrors.gender} />
               </div>
               <div>
                 <label className="block text-gray-700 font-medium text-sm sm:text-base lg:text-base mb-1">
@@ -317,11 +361,15 @@ function UserEditProfile() {
                 <input
                   type="number"
                   name="age"
+                  min={1}
+                  max={120}
                   value={formData.age}
                   onChange={handleChange}
+                  aria-invalid={Boolean(fieldErrors.age)}
                   className="w-full p-2 border rounded bg-white text-sm sm:text-base lg:text-base focus:outline-none focus:ring-2 focus:ring-[#DD9E2C]"
                   placeholder={t("enter_here")}
                 />
+                <FieldError message={fieldErrors.age} />
               </div>
             </div>
           </div>

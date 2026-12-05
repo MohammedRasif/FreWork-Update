@@ -11,6 +11,8 @@ import { FaArrowLeft, FaCheckCircle } from "react-icons/fa";
 import { FiSearch, FiStar, FiMapPin, FiUsers } from "react-icons/fi";
 import { useTranslation } from "react-i18next";
 import PlanImage1 from "@/assets/img/plan-image-1.png";
+import { FormAlert } from "@/components/FormAlert";
+import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 const UserAccepte = () => {
   const { t, i18n } = useTranslation();
@@ -23,6 +25,7 @@ const UserAccepte = () => {
   const { data, isLoading } = useGetAllacceptedOfferQuery();
   const [reviewMessage, setReviewMessage] = useState("");
   const [selectedOffer, setSelectedOffer] = useState(null);
+  const [reviewError, setReviewError] = useState("");
   const [giveReview, { isLoading: isReviewLoading }] = useGiveReviewMutation();
 
   const ratingLabels = [
@@ -43,6 +46,7 @@ const UserAccepte = () => {
 
   const handleStarClick = (index) => {
     setSelectedStar(index + 1);
+    setReviewError("");
   };
 
   const upcomingTours =
@@ -77,10 +81,12 @@ const UserAccepte = () => {
 
   const handleReviewSubmit = async () => {
     if (!selectedOffer || !selectedStar) {
-      toast.error(t("select_rating"));
+      setReviewError(t("select_rating"));
+      showErrorToast(t("select_rating"), "review-rating-required");
       return;
     }
 
+    setReviewError("");
     const reviewData = {
       agency_id: selectedOffer.tour_plan.id,
       rating: selectedStar,
@@ -89,14 +95,16 @@ const UserAccepte = () => {
 
     try {
       await giveReview(reviewData).unwrap();
-      toast.success(t("review_submitted"));
+      showSuccessToast(t("review_submitted"), "review-submitted");
       setIsReviewModalOpen(false);
       setSelectedStar(0);
       setReviewMessage("");
       setSelectedOffer(null);
     } catch (error) {
       console.error("Failed to submit review:", error.data?.error);
-      toast.error(error.data?.error || t("failed_submit_review"));
+      const msg = extractApiError(error, t, { fallbackKey: "failed_submit_review" }).summary;
+      setReviewError(msg);
+      showErrorToast(msg, "review-submit-error");
     }
   };
 
@@ -104,6 +112,7 @@ const UserAccepte = () => {
     setIsReviewModalOpen(false);
     setSelectedStar(0);
     setReviewMessage("");
+    setReviewError("");
     setSelectedOffer(null);
   };
 
@@ -355,6 +364,8 @@ const UserAccepte = () => {
                 {t("give_review")}
               </h2>
             </div>
+
+            <FormAlert message={reviewError} className="mb-4" />
 
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-700 mb-2">

@@ -24,13 +24,9 @@ export const getOfferConversationPath = (offer, role) => {
   return offer?.room_id != null ? `${base}/${offer.room_id}` : base;
 };
 
-export const offerRejectReasons = [
-  { labelKey: "reject_reason_price_too_high", value: "Prezzo troppo alto" },
-  { labelKey: "reject_reason_offer_unclear", value: "Offerta poco chiara" },
-  { labelKey: "reject_reason_destination_unsuitable", value: "Destinazione inadatta" },
-  { labelKey: "reject_reason_only_evaluation", value: "Solo valutazione" },
-  { labelKey: "reject_reason_chose_another", value: "Ho scelto un'altra proposta" },
-];
+import { OFFER_REJECT_REASONS } from "@/lib/choices";
+
+export const offerRejectReasons = OFFER_REJECT_REASONS;
 
 export const getChatParticipantName = (chat, role, acceptedOffers, userId, t) => {
   if (role !== "agency") return chat?.other_participant_name || t("unknown_user");

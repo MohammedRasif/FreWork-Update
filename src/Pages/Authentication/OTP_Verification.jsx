@@ -7,11 +7,14 @@ import {
 } from "@/redux/features/baseApi";
 import { useTranslation } from "react-i18next";
 import AuthLayout, { authInputClass } from "./AuthLayout";
+import { FormAlert } from "@/components/FormAlert";
+import { extractApiError } from "@/lib/formErrors";
 
 const OTP_Verification = () => {
   const { t } = useTranslation();
   const [otp, setOtp] = useState("");
   const [errorKey, setErrorKey] = useState("");
+  const [apiErrorMsg, setApiErrorMsg] = useState("");
   const [statusKey, setStatusKey] = useState("");
   const [isVerified, setIsVerified] = useState(false);
   const navigate = useNavigate();
@@ -30,6 +33,7 @@ const OTP_Verification = () => {
     event.preventDefault();
     if (isBusy) return;
     setErrorKey("");
+    setApiErrorMsg("");
     setStatusKey("");
     if (!email) {
       setErrorKey("no_email_found");
@@ -94,7 +98,9 @@ const OTP_Verification = () => {
           navigate("/", { state: { email } });
         }
       }, hasMetaDraft ? 2000 : 7000);
-    } catch {
+    } catch (error) {
+      const parsed = extractApiError(error, t, { fallbackKey: "otp_verification_failed" });
+      setApiErrorMsg(parsed.summary);
       setErrorKey("otp_verification_failed");
     }
   };
@@ -102,6 +108,7 @@ const OTP_Verification = () => {
   const handleResend = async () => {
     if (isBusy) return;
     setErrorKey("");
+    setApiErrorMsg("");
     setStatusKey("");
     if (!email) {
       setErrorKey("no_email_found");
@@ -110,7 +117,9 @@ const OTP_Verification = () => {
     try {
       await reSend({ email }).unwrap();
       setStatusKey("otp_resent_success");
-    } catch {
+    } catch (error) {
+      const parsed = extractApiError(error, t, { fallbackKey: "error_sending_otp" });
+      setApiErrorMsg(parsed.summary);
       setErrorKey("error_sending_otp");
     }
   };
@@ -153,6 +162,7 @@ const OTP_Verification = () => {
               onChange={(event) => {
                 setOtp(event.target.value.replace(/[^0-9]/g, "").slice(0, 4));
                 setErrorKey("");
+                setApiErrorMsg("");
               }}
               disabled={isBusy || !email}
               aria-invalid={errorKey === "enter_4_digit_otp" || errorKey === "otp_verification_failed"}
@@ -163,7 +173,7 @@ const OTP_Verification = () => {
           <p id="otp-code-hint" className="mt-2 text-xs leading-5 text-[#617082]">{t("otp_code_hint")}</p>
         </div>
 
-        {errorKey && <div id="otp-error" role="alert" className="rounded-xl border border-[#f1c9c3] bg-[#fff5f3] px-4 py-3 text-sm leading-6 text-[#a13b32]">{t(errorKey)}</div>}
+        <FormAlert message={apiErrorMsg || (errorKey ? t(errorKey) : "")} />
         {statusKey && (
           <div role="status" className="flex items-start gap-2 rounded-xl border border-[#cfe3d7] bg-[#f1f8f3] px-4 py-3 text-sm leading-6 text-[#34614a]">
             <CheckCircle2 size={18} className="mt-0.5 shrink-0" aria-hidden="true" />

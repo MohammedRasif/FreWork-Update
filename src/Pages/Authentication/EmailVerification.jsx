@@ -1,95 +1,106 @@
-import React, { useState } from "react";
-import { Mail } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeft, ArrowRight, Mail } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import img from "../../assets/img/Mask group (3).png";
+import { useForm } from "react-hook-form";
 import { useVerifyEmailMutation } from "@/redux/features/baseApi";
 import { useTranslation } from "react-i18next";
+import AuthLayout, { authInputClass } from "./AuthLayout";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import { extractApiError, showSuccessToast } from "@/lib/formErrors";
 
 const EmailVerification = () => {
   const { t } = useTranslation();
-  const [email, setEmail] = useState("");
   const navigate = useNavigate();
+  const [errorMessage, setErrorMessage] = useState("");
   const [verify, { isLoading }] = useVerifyEmailMutation();
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors },
+  } = useForm({ defaultValues: { email: "" } });
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    if (!email) {
-      return alert(t("enter_email"));
-    }
-
+  const onSubmit = async (data) => {
+    setErrorMessage("");
     try {
-      const res = await verify({ email }).unwrap();
-      console.log("Verify response:", res);
-
-      navigate("/verificare-otp", { state: { email, to: "/resetare-parola" } });
+      await verify({ email: data.email.trim() }).unwrap();
+      showSuccessToast(t("otp_email_sent_reset"), "forgot-password-sent");
+      navigate("/verificare-otp", {
+        state: { email: data.email.trim(), to: "/resetare-parola" },
+      });
     } catch (error) {
       console.error("Error verifying email:", error);
-      alert(
-        error.data?.message || t("error_verifying_email")
-      );
+      const parsed = extractApiError(error, t, {
+        fieldMap: { email: "email" },
+        fallbackKey: "error_verifying_email",
+      });
+      if (parsed.fieldErrors.email) {
+        setError("email", { type: "server", message: parsed.fieldErrors.email });
+      }
+      setErrorMessage(parsed.summary);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row">
-      {/* Left image section */}
-      <div className="w-full bg-blue-900 md:w-1/2 h-[30vh] md:h-screen relative">
-        <img
-          src={img}
-          className="absolute inset-0 w-full h-full mx-auto object-cover opacity-70"
-          alt={t("background")}
-        />
-      </div>
+    <AuthLayout title={t("forget_password")} description={t("enter_your_email")}>
+      <FormAlert message={errorMessage} className="mb-5" />
 
-      {/* Right form section */}
-      <div className="w-full md:w-1/2 min-h-[100vh] md:h-screen relative bg-blue-50 flex flex-col justify-center items-center">
-        <div className="relative z-10 w-full max-w-xl p-8">
-          <form
-            onSubmit={handleSubmit}
-            className="backdrop-blur-sm bg-white/60 p-10 mb-10 rounded-lg border border-blue-200 shadow-xl"
-          >
-            <h2 className="text-3xl font-bold text-[#DD9E2C] mb-10 text-center">
-              {t("enter_your_email")}
-            </h2>
-            <div className="form-control w-full mb-6">
-              <div className="relative">
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={t("enter_your_email_placeholder")}
-                  className="input input-bordered border-blue-200 w-full pl-10 bg-white/70 text-[#DD9E2C]  focus:outline-none focus:ring-2 focus:ring-yellow-200 rounded-full"
-                  required
-                />
-                <Mail
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#DD9E2C]"
-                  size={18}
-                />
-              </div>
-            </div>
-
-            <div className="pb-2">
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="btn bg-gradient-to-r from-[#DD9E2C] to-[#C2851C] cursor-pointer hover:bg-[#C2851C] text-white rounded-full w-full text-base disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLoading ? t("please_wait") : t("next")}
-              </button>
-              <div className="flex mx-auto justify-center">
-                <Link
-                  to="/autentificare"
-                  className="font-semibold mt-4 text-sm text-[#DD9E2C] hover:text-[#C2851C] hover:underline"
-                >
-                  {t("back_to_login")}
-                </Link>
-              </div>
-            </div>
-          </form>
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        onChange={() => setErrorMessage("")}
+        className="space-y-5"
+        noValidate
+      >
+        <div>
+          <label htmlFor="verify-email" className="mb-2 block text-sm font-semibold text-[#34485c]">
+            {t("email_address_label")}
+          </label>
+          <div className="relative">
+            <Mail
+              size={18}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#97a4b0]"
+              aria-hidden="true"
+            />
+            <input
+              id="verify-email"
+              type="email"
+              autoComplete="email"
+              placeholder={t("enter_your_email_placeholder")}
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? "verify-email-error" : undefined}
+              className={`${authInputClass} pl-11`}
+              {...register("email", {
+                required: t("email_required"),
+                pattern: {
+                  value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                  message: t("invalid_email"),
+                },
+              })}
+            />
+          </div>
+          <FieldError id="verify-email-error" message={errors.email?.message} />
         </div>
+
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#c88f2a] px-5 font-bold text-white transition-colors hover:bg-[#ad751c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ad751c] disabled:cursor-wait disabled:bg-[#d8c49f]"
+        >
+          {isLoading ? t("please_wait") : t("next")}
+          {!isLoading && <ArrowRight size={18} aria-hidden="true" />}
+        </button>
+      </form>
+
+      <div className="mt-7 border-t border-[#edf0f2] pt-6 text-center">
+        <Link
+          to="/autentificare"
+          className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#617082] hover:text-[#172b43] hover:underline"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          {t("back_to_login")}
+        </Link>
       </div>
-    </div>
+    </AuthLayout>
   );
 };
 

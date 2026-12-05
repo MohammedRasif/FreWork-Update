@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { CalendarDays, Mail, MapPin, Pencil, Phone, ShieldCheck, Star, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { toast } from "react-toastify";
 import { useGetAgencyProfileQuery, useUpdateAgencyProfileMutation } from "@/redux/features/withAuth";
 import PlanImage1 from "@/assets/img/plan-image-1.png";
+import { FormAlert } from "@/components/FormAlert";
+import { getDestinationCategoryLabel } from "@/lib/choices";
+import { extractApiError, getLocalTodayISO, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 function parseList(value) {
   if (!Array.isArray(value)) return [];
@@ -24,10 +26,11 @@ export default function AdminProfile() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [modalError, setModalError] = useState("");
+  const today = getLocalTodayISO();
   const name = profile?.agency_name || t("unnamed_agency");
   const categories = parseList(profile?.service_categories);
   const facilities = parseList(profile?.facilities);
-  const categoryNames = { beach: t("beach_trips"), mountain: t("mountain_adventures"), desert: t("relaxing_tours"), island: t("group_packages") };
   const locale = i18n.language === "ru" ? "ru-RU" : "ro-RO";
 
   useEffect(() => {
@@ -37,32 +40,58 @@ export default function AdminProfile() {
     }
   }, [profile]);
 
-  const closeModal = () => setIsModalOpen(false);
+  const closeModal = () => {
+    setModalError("");
+    setIsModalOpen(false);
+  };
   const handleReset = async () => {
+    setModalError("");
     try {
       await updateProfile({ start_unavailable: "", end_unavailable: "" }).unwrap();
       await refetch();
       setFromDate("");
       setToDate("");
+      showSuccessToast(t("unavailability_reset_success"), "agency-unavailability-reset");
       closeModal();
     } catch (err) {
-      toast.error(err?.data?.detail || err?.data?.message || t("failed_to_reset_unavailability"));
+      const msg = extractApiError(err, t, { fallbackKey: "failed_to_reset_unavailability" }).summary;
+      setModalError(msg);
+      showErrorToast(msg, "agency-unavailability-error");
     }
   };
   const handleConfirm = async () => {
-    if (!fromDate || !toDate) return toast.error(t("select_both_dates"));
-    const start = new Date(fromDate);
-    const end = new Date(toDate);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return toast.error(t("invalid_date_format"));
-    if (start >= end) return toast.error(t("end_date_after_start"));
+    setModalError("");
+    if (!fromDate || !toDate) {
+      setModalError(t("select_both_dates"));
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+      setModalError(t("invalid_date_format"));
+      return;
+    }
+    if (fromDate < today) {
+      setModalError(t("unavailability_start_in_past"));
+      return;
+    }
+    if (toDate < today) {
+      setModalError(t("unavailability_end_in_past"));
+      return;
+    }
+    if (toDate <= fromDate) {
+      setModalError(t("end_date_after_start"));
+      return;
+    }
+    const start = new Date(`${fromDate}T14:36:34`);
+    const end = new Date(`${toDate}T14:36:34`);
     try {
-      start.setHours(14, 36, 34, 327);
-      end.setHours(14, 36, 34, 327);
       await updateProfile({ start_unavailable: start.toISOString(), end_unavailable: end.toISOString() }).unwrap();
       await refetch();
+      showSuccessToast(t("unavailability_updated_success"), "agency-unavailability-saved");
       closeModal();
     } catch (err) {
-      toast.error(err?.data?.detail || err?.data?.message || t("failed_to_set_unavailability"));
+      const msg = extractApiError(err, t, { fallbackKey: "failed_to_set_unavailability" }).summary;
+      setModalError(msg);
+      showErrorToast(msg, "agency-unavailability-error");
     }
   };
 
@@ -104,7 +133,7 @@ export default function AdminProfile() {
           </section>
           <section className="rounded-[22px] border border-[#e9e6e0] bg-white p-6 shadow-[0_10px_35px_rgba(23,43,67,0.04)]">
             <h3 className="text-lg font-bold text-[#172b43]">{t("our_service_category")}</h3>
-            {categories.length ? <div className="mt-4 flex flex-wrap gap-2">{categories.map((category) => <span key={category} className="rounded-full bg-[#fff4dd] px-3 py-1.5 text-xs font-bold text-[#986919]">{categoryNames[category] || category}</span>)}</div> : <p className="mt-3 text-sm text-[#617082]">{t("no_categories_available")}</p>}
+            {categories.length ? <div className="mt-4 flex flex-wrap gap-2">{categories.map((category) => <span key={category} className="rounded-full bg-[#fff4dd] px-3 py-1.5 text-xs font-bold text-[#986919]">{getDestinationCategoryLabel(category, t)}</span>)}</div> : <p className="mt-3 text-sm text-[#617082]">{t("no_categories_available")}</p>}
             {facilities.length > 0 && <div className="mt-5 border-t border-[#f0eee9] pt-5"><h4 className="text-sm font-bold text-[#34485c]">{t("facilities")}</h4><p className="mt-2 text-sm leading-6 text-[#617082]">{facilities.join(", ")}</p></div>}
           </section>
         </div>
@@ -131,8 +160,9 @@ export default function AdminProfile() {
         <div role="dialog" aria-modal="true" aria-labelledby="unavailability-title" className="w-full max-w-md rounded-[22px] border border-[#e9e6e0] bg-white p-6 shadow-[0_24px_70px_rgba(16,36,58,0.25)] sm:p-8">
           <div className="mb-6 flex items-start justify-between gap-4"><div><div className="mb-3 h-1 w-9 rounded-full bg-[#d6a044]" /><h2 id="unavailability-title" className="text-xl font-bold text-[#172b43]">{t("set_unavailability")}</h2></div><button type="button" onClick={closeModal} aria-label={t("close")} className="flex h-9 w-9 items-center justify-center rounded-lg text-[#617082] hover:bg-[#f2f4f5]"><X size={20} aria-hidden="true" /></button></div>
           <div className="space-y-4">
-            <div><label htmlFor="agency-unavailable-from" className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("from")}</label><input id="agency-unavailable-from" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} min={new Date().toISOString().split("T")[0]} className="h-11 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-sm focus:border-[#c88f2a] focus:outline-none focus:ring-2 focus:ring-[#c88f2a]/15" /></div>
-            <div><label htmlFor="agency-unavailable-to" className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("to")}</label><input id="agency-unavailable-to" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} min={fromDate || new Date().toISOString().split("T")[0]} className="h-11 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-sm focus:border-[#c88f2a] focus:outline-none focus:ring-2 focus:ring-[#c88f2a]/15" /></div>
+            <FormAlert message={modalError} />
+            <div><label htmlFor="agency-unavailable-from" className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("from")}</label><input id="agency-unavailable-from" type="date" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setModalError(""); }} min={today} aria-invalid={Boolean(modalError)} className="h-11 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-sm focus:border-[#c88f2a] focus:outline-none focus:ring-2 focus:ring-[#c88f2a]/15 aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]" /></div>
+            <div><label htmlFor="agency-unavailable-to" className="mb-1.5 block text-sm font-semibold text-[#34485c]">{t("to")}</label><input id="agency-unavailable-to" type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setModalError(""); }} min={fromDate || today} aria-invalid={Boolean(modalError)} className="h-11 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-sm focus:border-[#c88f2a] focus:outline-none focus:ring-2 focus:ring-[#c88f2a]/15 aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6]" /></div>
             <div className="flex gap-2 pt-2"><button type="button" onClick={handleReset} disabled={isSaving} className="min-h-11 flex-1 rounded-xl border border-[#d8dfe5] px-4 text-sm font-semibold text-[#172b43] hover:bg-[#f7f3ec]">{t("reset")}</button><button type="button" onClick={handleConfirm} disabled={isSaving} className="min-h-11 flex-1 rounded-xl bg-[#c88f2a] px-4 text-sm font-bold text-white hover:bg-[#ad751c] disabled:opacity-60">{isSaving ? t("submitting") : t("confirm")}</button></div>
           </div>
         </div>

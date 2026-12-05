@@ -17,6 +17,7 @@ import { IoBed } from "react-icons/io5";
 import { toast } from "react-toastify";
 import { useTranslation } from "react-i18next";
 import PlanImage1 from "@/assets/img/plan-image-1.png";
+import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 function AdminDecline() {
   const { t } = useTranslation();
@@ -27,11 +28,10 @@ function AdminDecline() {
   const handleRestore = async (id) => {
     try {
       await restore(id).unwrap();
-      toast.success(t("plan_restored_success"));
+      showSuccessToast(t("plan_restored_success"), "plan-restored");
     } catch (error) {
-      toast.error(
-        error?.data?.error || error?.data?.message || t("failed_to_restore")
-      );
+      const msg = extractApiError(error, t, { fallbackKey: "failed_to_restore" }).summary;
+      showErrorToast(msg, "plan-restore-error");
     }
   };
 

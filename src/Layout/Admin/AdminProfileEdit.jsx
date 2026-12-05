@@ -1,35 +1,62 @@
 "use client";
 import { useForm } from "react-hook-form";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { GoArrowLeft } from "react-icons/go";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAdminProfileMutation, useGetAgencyProfileQuery, useShowUserInpormationQuery } from "@/redux/features/withAuth";
 import { useTranslation } from "react-i18next";
-import { toast } from "react-toastify";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import {
+  DESTINATION_CATEGORY_OPTIONS,
+  VALID_CATEGORY_SET,
+  normalizeCategoryCode,
+} from "@/lib/choices";
+import {
+  applyApiErrorsToForm,
+  extractApiError,
+  scrollToFirstError,
+  showErrorToast,
+  showSuccessToast,
+} from "@/lib/formErrors";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB in bytes
+
+const AGENCY_FIELD_MAP = {
+  agency_name: "agencyName",
+  vat_id: "vatNumber",
+  contact_email: "email",
+  contact_phone: "phoneNumber",
+  about: "description",
+  service_categories: "categories",
+  agency_logo: "logoFile",
+  cover_photo: "coverPhotoFile",
+};
 
 const AdminProfileEdit = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const formRef = useRef(null);
+  const [formError, setFormError] = useState("");
 
-  const categoryMap = useMemo(
-    () => ({
-      [t("beach_trips")]: "beach",
-      [t("mountain_adventures")]: "mountain",
-      [t("relaxing_tours")]: "desert",
-      [t("group_packages")]: "island",
-    }),
+  // Canonical category codes shared with TourPlan & backend ServiceCategoryRelatedField
+  const categoryOptions = useMemo(
+    () =>
+      DESTINATION_CATEGORY_OPTIONS.map(({ value, labelKey }) => ({
+        value,
+        label: t(labelKey),
+      })),
     [t]
   );
 
-  const reverseCategoryMap = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(categoryMap).map(([display, value]) => [value, display])
-      ),
-    [categoryMap]
-  );
+  // Reverse alias map for legacy translated/camel/snake records stored before canonicalization
+  const legacyCategoryAliases = useMemo(() => {
+    const map = {};
+    DESTINATION_CATEGORY_OPTIONS.forEach(({ value, labelKey }) => {
+      map[t(labelKey).toLowerCase()] = value;
+      map[value] = value;
+    });
+    return map;
+  }, [t]);
 
   const { data: profileData, isLoading: isProfileLoading, isError: isProfileError, error: profileError, refetch } = useGetAgencyProfileQuery();
   const { data: userData } = useShowUserInpormationQuery();
@@ -63,26 +90,34 @@ const AdminProfileEdit = () => {
   useEffect(() => {
     if (profileData) {
       try {
-        const categories = (profileData.service_categories || []).flatMap((value) => {
-          try {
-            const parsed = JSON.parse(value);
-            return Array.isArray(parsed) ? parsed : [value];
-          } catch { return [value]; }
-        }).map((value) => reverseCategoryMap[value] || value);
+        const categories = (profileData.service_categories || [])
+          .flatMap((value) => {
+            try {
+              const parsed = JSON.parse(value);
+              return Array.isArray(parsed) ? parsed : [value];
+            } catch {
+              return [value];
+            }
+          })
+          .map((value) => {
+            const cleaned = String(value || "").trim().toLowerCase();
+            return normalizeCategoryCode(cleaned) || legacyCategoryAliases[cleaned] || "";
+          })
+          .filter((value) => VALID_CATEGORY_SET.has(value));
         reset({
           agencyName: profileData.agency_name || "",
           vatNumber: profileData.vat_id || "",
           email: profileData.contact_email || localStorage.getItem("userEmail") || "",
           phoneNumber: profileData.contact_phone || "+373",
           description: profileData.about || "",
-          categories: categories,
+          categories,
           terms: false,
         });
       } catch (err) {
         console.error("Error parsing service_categories:", err);
       }
     }
-  }, [profileData, reset, reverseCategoryMap]);
+  }, [profileData, reset, legacyCategoryAliases]);
 
   const validateFileSize = (file, setErrorState, errorMessage) => {
     if (file && file.size > MAX_FILE_SIZE) {
@@ -122,37 +157,50 @@ const AdminProfileEdit = () => {
   };
 
   const onSubmit = async (data) => {
+    setFormError("");
     if (logoFile && logoFile.size > MAX_FILE_SIZE) {
       setLogoSizeError(t("logo_size_error"));
+      setFormError(t("logo_size_error"));
       return;
     }
     if (coverPhotoFile && coverPhotoFile.size > MAX_FILE_SIZE) {
       setCoverSizeError(t("cover_size_error"));
+      setFormError(t("cover_size_error"));
       return;
     }
 
     try {
-      const mappedCategories = data.categories.map(
-        (category) => categoryMap[category]
-      );
-
       const formData = new FormData();
       formData.append("agency_name", data.agencyName);
       formData.append("vat_id", data.vatNumber);
       formData.append("contact_email", data.email);
       formData.append("contact_phone", data.phoneNumber);
       formData.append("about", data.description);
-      mappedCategories.forEach((category) => formData.append("service_categories", category));
+      data.categories.forEach((category) => formData.append("service_categories", category));
       if (logoFile) formData.append("agency_logo", logoFile);
       if (coverPhotoFile) formData.append("cover_photo", coverPhotoFile);
 
       await adminProfile(formData).unwrap();
-      toast.success(t("profile_updated_success"));
+      showSuccessToast(t("profile_updated_success"), "agency-profile-updated");
       navigate(userData?.agency_is_verified ? "/agentie/profil" : "/in-asteptare");
     } catch (err) {
       console.error("Failed to update profile:", err);
-      toast.error(t("failed_to_update_profile"));
+      const parsed = extractApiError(err, t, {
+        fieldMap: AGENCY_FIELD_MAP,
+        fallbackKey: "failed_to_update_profile",
+      });
+      applyApiErrorsToForm(parsed, setError);
+      setFormError(parsed.summary);
+      scrollToFirstError(formRef.current);
+      showErrorToast(parsed.summary, "agency-profile-error");
     }
+  };
+
+  const handleInvalidSubmit = () => {
+    const msg = t("form_check_highlighted_fields");
+    setFormError(msg);
+    scrollToFirstError(formRef.current);
+    showErrorToast(msg, "agency-profile-invalid");
   };
 
   if (isProfileLoading) {
@@ -181,7 +229,8 @@ const AdminProfileEdit = () => {
       <div className="mb-3 h-1 w-10 rounded-full bg-[#d6a044]" />
       <h1 className="mb-7 text-2xl font-bold tracking-tight text-[#172b43] sm:text-3xl">{t("edit_profile_details")}</h1>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 rounded-[22px] border border-[#e9e6e0] bg-white p-5 shadow-[0_10px_35px_rgba(23,43,67,0.05)] sm:p-8">
+      <form ref={formRef} onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)} noValidate className="space-y-6 rounded-[22px] border border-[#e9e6e0] bg-white p-5 shadow-[0_10px_35px_rgba(23,43,67,0.05)] sm:p-8">
+        <FormAlert message={formError} />
         <h3 className="text-xl font-semibold text-gray-900 mb-4">{t("agency_data")}</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
@@ -192,13 +241,10 @@ const AdminProfileEdit = () => {
               {...register("agencyName", { required: t("agency_name_required") })}
               type="text"
               placeholder={t("enter_here")}
+              aria-invalid={Boolean(errors.agencyName)}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#DD9E2C]"
             />
-            {errors.agencyName && (
-              <span className="text-red-500 text-sm">
-                {errors.agencyName.message}
-              </span>
-            )}
+            <FieldError message={errors.agencyName?.message} />
           </div>
           <div>
             <label className="block text-base font-medium text-gray-700 mb-2">
@@ -216,11 +262,10 @@ const AdminProfileEdit = () => {
               inputMode="numeric"
               maxLength={13}
               placeholder={t("idno_placeholder")}
+              aria-invalid={Boolean(errors.vatNumber)}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#DD9E2C]"
             />
-            {errors.vatNumber && (
-              <span className="text-red-500 text-sm">{errors.vatNumber.message}</span>
-            )}
+            <FieldError message={errors.vatNumber?.message} />
           </div>
           <div>
             <label className="block text-base font-medium text-gray-700 mb-2">
@@ -236,11 +281,10 @@ const AdminProfileEdit = () => {
               })}
               type="email"
               placeholder="user@mail.com"
+              aria-invalid={Boolean(errors.email)}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#DD9E2C]"
             />
-            {errors.email && (
-              <span className="text-red-500 text-sm">{errors.email.message}</span>
-            )}
+            <FieldError message={errors.email?.message} />
           </div>
           <div>
             <label className="block text-base font-medium text-gray-700 mb-2">
@@ -261,11 +305,10 @@ const AdminProfileEdit = () => {
               })}
               type="tel"
               placeholder="+373 69 123 456"
+              aria-invalid={Boolean(errors.phoneNumber)}
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#DD9E2C]"
             />
-            {errors.phoneNumber && (
-              <span className="text-red-500 text-sm">{errors.phoneNumber.message}</span>
-            )}
+            <FieldError message={errors.phoneNumber?.message} />
           </div>
         </div>
 
@@ -337,57 +380,55 @@ const AdminProfileEdit = () => {
             })}
             placeholder={t("enter_short_description")}
             rows={3}
+            aria-invalid={Boolean(errors.description)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-[#DD9E2C] resize-none"
           />
-          {errors.description && (
-            <span className="text-red-500 text-sm">{errors.description.message}</span>
-          )}
+          <FieldError message={errors.description?.message} />
         </div>
 
         <h3 className="text-xl font-semibold text-gray-900 mb-4">{t("main_categories")}</h3>
         <div className="flex flex-wrap gap-3">
-          {Object.keys(categoryMap).map((category) => (
+          {categoryOptions.map(({ value, label }) => (
             <label
-              key={category}
-              className="flex cursor-pointer items-center gap-2 rounded-full border border-[#e9e6e0] bg-[#faf9f6] px-4 py-2 text-sm text-[#34485c]"
+              key={value}
+              className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm text-[#34485c] ${
+                errors.categories ? "border-[#b3483d] bg-[#fff8f6]" : "border-[#e9e6e0] bg-[#faf9f6]"
+              }`}
             >
               <input
                 type="checkbox"
-                value={category}
+                value={value}
                 {...register("categories", {
-                  validate: (value) =>
-                    value.length > 0 || t("select_at_least_one_category"),
+                  validate: (selected) =>
+                    selected.length > 0 || t("select_at_least_one_category"),
                 })}
                 className="h-4 w-4 text-[#DD9E2C]"
               />
-              {category}
+              <span>{label}</span>
             </label>
           ))}
-          {errors.categories && (
-            <span className="text-red-500 text-sm w-full">{errors.categories.message}</span>
-          )}
+          <FieldError message={errors.categories?.message} className="w-full" />
         </div>
 
-        <div className="flex items-center mt-6">
-          <input
-            type="checkbox"
-            {...register("terms", {
-              required: t("accept_terms_required"),
-            })}
-            className="h-4 w-4 text-[#DD9E2C]"
-          />
-          <span className="ml-2 text-base text-gray-700">
-            {t("accept_terms_privacy")}
-          </span>
+        <div className={`rounded-xl border p-4 ${errors.terms ? "border-[#b3483d] bg-[#fff8f6]" : "border-[#e9e6e0] bg-[#faf9f6]"} mt-6`}>
+          <label className="flex cursor-pointer items-center">
+            <input
+              type="checkbox"
+              aria-invalid={Boolean(errors.terms)}
+              {...register("terms", {
+                required: t("accept_terms_required"),
+              })}
+              className="h-4 w-4 text-[#DD9E2C]"
+            />
+            <span className="ml-2 text-base text-gray-700">
+              {t("accept_terms_privacy")}
+            </span>
+          </label>
+          <FieldError message={errors.terms?.message} className="pl-6" />
         </div>
-        {errors.terms && (
-          <span className="text-red-500 text-sm">{errors.terms.message}</span>
-        )}
 
-        {error && (
-          <div className="text-red-500 text-sm text-center">
-            {error.data?.message || t("update_profile_error")}
-          </div>
+        {error && !formError && (
+          <FormAlert message={extractApiError(error, t, { fallbackKey: "update_profile_error" }).summary} />
         )}
 
         <div className="flex justify-end border-t border-[#f0eee9] pt-6">

@@ -4,10 +4,14 @@ import mobileBackground from "../../assets/img/home-beach-mobile.png";
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import BannerSectionPopup from "./BannerSectionPupup";
+import { getLocalTodayISO, toSafeNonNegativeInt } from "@/lib/formErrors";
+import {
+  attachCityAutocomplete,
+  isGooglePlacesReady,
+  loadGooglePlacesScript,
+} from "@/lib/googlePlaces";
 import { Trans, useTranslation } from "react-i18next";
 import { ArrowRight, BadgeCheck, ClipboardList, Clock3, LockKeyhole, MapPin, MessagesSquare, UserRoundCheck } from "lucide-react";
-
-let isGoogleScriptLoaded = false;  
 
 const heroBenefits = [
   { key: "feature_drivers", icon: BadgeCheck },
@@ -56,75 +60,79 @@ const Banner = () => {
 
   const location = useLocation();
 
-  // Load Google Maps Script
+  // Load Google Maps Places script (resilient shared loader)
   useEffect(() => {
-    // Modified by takmim: Suppress blocking error dialog and support configurable API key
-    if (typeof window !== "undefined" && !window.gm_authFailure) {
-      window.gm_authFailure = () => {
-        console.warn(
-          "Google Maps Places API authentication error: Check API key, billing, or referrers in Google Cloud Console."
-        );
-      };
-    }
-
-    const googleMapsApiKey =
-      import.meta.env.VITE_GOOGLE_MAPS_API_KEY ||
-      "AIzaSyBIVSr8DMIg5U5P_oRIDt1j_Q32ceDQddc";
-
-    if (!isGoogleScriptLoaded && !window.google) {
-      isGoogleScriptLoaded = true;
-      const script = document.createElement("script");
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${googleMapsApiKey}&libraries=places`;
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
+    loadGooglePlacesScript();
   }, []);
 
-  // Google Autocomplete for Banner Input
+  // Google Autocomplete for Banner Input with automatic manual-typing fallback
   useEffect(() => {
-    const initAutocomplete = () => {
-      if (!window.google?.maps?.places || !locationInputRef.current) return;
+    let cleanup = () => {};
+    let timerId = null;
 
-      const autocomplete = new window.google.maps.places.Autocomplete(
+    const bind = () => {
+      if (!locationInputRef.current || !isGooglePlacesReady()) return false;
+      cleanup = attachCityAutocomplete(
         locationInputRef.current,
+        (selected) => {
+          setBannerLocation(selected);
+          // Save destination only; departure must be chosen separately by the traveler
+          const pending = readPendingPlan() || {};
+          pending.locationTo = selected;
+          localStorage.setItem("pendingPlan", JSON.stringify(pending));
+        },
         { types: ["(cities)"] }
       );
-
-      autocomplete.addListener("place_changed", () => {
-        const place = autocomplete.getPlace();
-        const selected = place.formatted_address || place.name;
-
-        setBannerLocation(selected);
-
-        // Save to localStorage immediately
-        const pending = readPendingPlan() || {};
-        pending.locationTo = selected;
-        pending.locationFrom = selected;
-        localStorage.setItem("pendingPlan", JSON.stringify(pending));
-      });
+      return true;
     };
 
-    if (window.google) {
-      setTimeout(initAutocomplete, 200);
-    } else {
-      const interval = setInterval(() => {
-        if (window.google) {
-          clearInterval(interval);
-          setTimeout(initAutocomplete, 200);
+    if (!bind()) {
+      timerId = setInterval(() => {
+        if (bind()) {
+          clearInterval(timerId);
+          timerId = null;
         }
       }, 300);
-      return () => clearInterval(interval);
     }
+
+    return () => {
+      if (timerId) clearInterval(timerId);
+      cleanup();
+    };
   }, []);
 
   const getInitialStep = (pendingPlan) => {
     const fromLogin = location.state?.fromLogin || false;
-    if (fromLogin && accessToken && pendingPlan) return 5;
     if (!pendingPlan) return 1;
-    const { locationFrom, locationTo, startingDate, endingDate, adults, children, budget, name, email, phoneNumber, confirmation } = pendingPlan;
-    if (!locationFrom || !locationTo || !startingDate || !endingDate || (!adults && !children)) return 1;
-    if (!budget) return 1;
+    const {
+      locationFrom,
+      locationTo,
+      startingDate,
+      endingDate,
+      adults,
+      children,
+      budget,
+      name,
+      email,
+      phoneNumber,
+      confirmation,
+    } = pendingPlan;
+    const today = getLocalTodayISO();
+    const totalTravelers = toSafeNonNegativeInt(adults, 0) + toSafeNonNegativeInt(children, 0);
+    const datesValid =
+      Boolean(startingDate && endingDate) &&
+      startingDate >= today &&
+      endingDate >= startingDate;
+    const step1Complete =
+      Boolean(String(locationFrom || "").trim() && String(locationTo || "").trim()) &&
+      datesValid &&
+      totalTravelers >= 1 &&
+      Number(budget) > 0;
+
+    // BUG FIX — Problem: Incomplete or past-dated Step 1 data in localStorage jumped straight to Step 3 and failed on submit.
+    // Never jump to Step 3 with incomplete or past-dated Step 1 fields
+    if (!step1Complete) return 1;
+    if (fromLogin && accessToken) return 5;
     return name && email && phoneNumber && confirmation ? 5 : 6;
   };
 
@@ -139,7 +147,6 @@ const handleButtonClick = () => {
   if (bannerLocation.trim() !== "") {
     const pending = readPendingPlan() || {};
     pending.locationTo = bannerLocation;
-    pending.locationFrom = bannerLocation;
     localStorage.setItem("pendingPlan", JSON.stringify(pending));
   }
 

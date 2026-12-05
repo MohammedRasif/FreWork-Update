@@ -1,9 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowUpRight, LockKeyhole, Mail, MapPin, Send } from "lucide-react";
 import image from "../../assets/img/contact.jpg";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import { scrollToFirstError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 const inputClass = "h-12 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-sm text-[#172b43] placeholder:text-[#96a2af] transition-colors focus:border-[#bd8525] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 aria-invalid:border-[#ba5549] aria-invalid:bg-[#fff8f6] sm:text-base";
 
@@ -18,16 +20,25 @@ const contactFields = [
 
 const Contact = () => {
   const { t } = useTranslation();
+  const [submitStatus, setSubmitStatus] = useState({ type: "", message: "" });
+  const formRef = useRef(null);
   const { register, handleSubmit, formState: { errors }, reset } = useForm();
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
-  const onSubmit = (data) => {
-    console.log("Form Data:", data);
-    alert(t("form_submitted_success"));
+  const onSubmit = () => {
+    setSubmitStatus({ type: "success", message: t("form_submitted_success") });
+    showSuccessToast(t("form_submitted_success"), "contact-form-success");
     reset();
+  };
+
+  const onInvalid = () => {
+    const msg = t("form_check_highlighted_fields");
+    setSubmitStatus({ type: "error", message: msg });
+    scrollToFirstError(formRef.current);
+    showErrorToast(msg, "contact-form-error");
   };
 
   return (
@@ -48,7 +59,8 @@ const Contact = () => {
           <p className="mt-3 text-sm leading-6 text-[#617082] sm:text-base">{t("contact_page.form_description")}</p>
           <p className="mt-2 text-xs leading-5 text-[#718092]">{t("contact_page.required_fields")}</p>
 
-          <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-7 space-y-5">
+          <form ref={formRef} onSubmit={handleSubmit(onSubmit, onInvalid)} onChange={() => submitStatus.type === "error" && setSubmitStatus({ type: "", message: "" })} noValidate className="mt-7 space-y-5">
+            <FormAlert message={submitStatus.message} variant={submitStatus.type || "error"} />
             <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
               {contactFields.map(({ name, label, required, type = "text", autoComplete, placeholder }) => (
                 <div key={name} className="min-w-0">
@@ -69,7 +81,7 @@ const Contact = () => {
                     })}
                     className={inputClass}
                   />
-                  {errors[name] && <p id={`contact-${name}-error`} role="alert" className="mt-2 text-xs leading-5 text-[#a34438]">{errors[name].message}</p>}
+                  <FieldError id={`contact-${name}-error`} message={errors[name]?.message} />
                 </div>
               ))}
             </div>
@@ -87,7 +99,7 @@ const Contact = () => {
                 rows={5}
                 className={`${inputClass} min-h-36 resize-y py-3 leading-6`}
               />
-              {errors.message && <p id="contact-message-error" role="alert" className="mt-2 text-xs leading-5 text-[#a34438]">{errors.message.message}</p>}
+              <FieldError id="contact-message-error" message={errors.message?.message} />
             </div>
 
             <div className="flex items-start gap-2.5 border-t border-[#edf0f2] pt-5 text-xs leading-5 text-[#718092] sm:text-sm">

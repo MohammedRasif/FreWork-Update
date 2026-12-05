@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowUpRight, CalendarDays, Check, Compass, MapPin, RotateCcw, Search, Users } from "lucide-react";
 import { useAcceptedAllOffersQuery } from "@/redux/features/baseApi";
 import { localizedContent } from "@/lib/localizedContent";
+import { DESTINATION_CATEGORY_OPTIONS } from "@/lib/choices";
 
 const locale = (language) => language === "ru" ? "ru-RU" : "ro-RO";
 
@@ -99,7 +100,7 @@ function AcceptedOffers() {
       <div className="relative mx-auto -mt-10 max-w-7xl px-5 pb-20 sm:px-8 lg:px-10">
         <div className="grid gap-4 rounded-[22px] border border-[#e9e6e0] bg-white p-4 shadow-[0_16px_48px_rgba(23,43,67,0.1)] sm:p-5 md:grid-cols-[minmax(0,1fr)_250px]">
           <label className="relative block min-w-0"><span className="sr-only">{t("search_by_destination")}</span><Search size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8997a5]" aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("search_by_destination")} className="h-12 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] pl-12 pr-4 text-[#24364b] placeholder:text-[#8997a5] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20" /></label>
-          <select aria-label={t("select_category")} value={category} onChange={(event) => setCategory(event.target.value)} className="h-12 w-full min-w-0 rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-[#24364b] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20"><option value="">{t("select_category")}</option><option value="beach">{t("beach_trips")}</option><option value="mountain">{t("mountain_adventures")}</option><option value="relax">{t("relaxing_tours")}</option><option value="group">{t("group_packages")}</option></select>
+          <select aria-label={t("select_category")} value={category} onChange={(event) => setCategory(event.target.value)} className="h-12 w-full min-w-0 rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-[#24364b] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20"><option value="">{t("select_category")}</option>{DESTINATION_CATEGORY_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>)}</select>
         </div>
         <section className="pt-10" aria-live="polite">
           <div className="mb-6 flex flex-wrap items-center gap-3"><h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{t("accepted_offers")}</h2>{!isLoading && !isError && <span className="rounded-full bg-[#f4e5c8] px-3 py-1 text-sm font-bold text-[#875f1d]">{filteredTours.length}</span>}{hasFilters && <button type="button" onClick={clearFilters} className="ml-auto inline-flex items-center gap-2 text-sm font-bold text-[#a36f1d] hover:text-[#7e5416]"><RotateCcw size={16} aria-hidden="true" /> {t("reset")}</button>}</div>

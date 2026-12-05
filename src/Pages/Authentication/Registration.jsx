@@ -9,8 +9,9 @@ import "react-phone-number-input/style.css";
 import { useCreateUserMutation } from "@/redux/features/baseApi";
 import { useTranslation } from "react-i18next";
 import AuthLayout, { authInputClass } from "./AuthLayout";
+import { FieldError, FormAlert } from "@/components/FormAlert";
+import { applyApiErrorsToForm, extractApiError, scrollToFirstError } from "@/lib/formErrors";
 
-const fieldErrorClass = "mt-1.5 text-xs text-[#b3483d]";
 const fieldLabelClass = "mb-2 block text-sm font-semibold text-[#34485c]";
 
 function validatePhone(value, t) {
@@ -61,10 +62,8 @@ function PhoneInputField({ id, control, errors, t, i18n }) {
           </div>
         )}
       />
-      {errors.telephone_number && (
-        <p id={`${id}-error`} role="alert" className={fieldErrorClass}>
-          {errors.telephone_number.message}
-        </p>
+      {error && (
+        <FieldError id={`${id}-error`} message={error.message || t("invalid_phone")} />
       )}
     </div>
   );
@@ -79,7 +78,7 @@ function Register() {
   const [errorMessage, setErrorMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const { register, control, handleSubmit, formState: { errors }, watch, setValue } = useForm({
+  const { register, control, handleSubmit, formState: { errors }, watch, setValue, setError } = useForm({
     defaultValues: { userType: "tourist", agency_name: "", telephone_number: "", idno: "" },
   });
   const password = watch("password");
@@ -97,7 +96,8 @@ function Register() {
       try {
         const parsedPlan = JSON.parse(pendingPlan);
         if (parsedPlan.email && !queryEmail) setValue("email", parsedPlan.email);
-        if (parsedPlan.phone_number) setValue("telephone_number", parsedPlan.phone_number);
+        const pendingPhone = parsedPlan.phoneNumber || parsedPlan.phone_number;
+        if (pendingPhone) setValue("telephone_number", pendingPhone);
       } catch (error) {
         console.error("Error parsing pendingPlan:", error);
       }
@@ -132,14 +132,27 @@ function Register() {
       localStorage.removeItem("pricing_status");
       navigate("/verificare-otp", { state: { email: data.email, phone: data.telephone_number, from: "register" } });
     } catch (error) {
-      const message = error?.data?.error || error?.data?.message;
-      setErrorMessage(typeof message === "string" ? message : t("registration_error"));
+      const parsed = extractApiError(error, t, {
+        fieldMap: {
+          email: "email",
+          password: "password",
+          role: "userType",
+          telephone_number: "telephone_number",
+          agency_name: "agency_name",
+          vat_id: "idno",
+          invitation_code: "invitationCode",
+        },
+        fallbackKey: "registration_error",
+      });
+      applyApiErrorsToForm(parsed, setError);
+      setErrorMessage(parsed.summary);
+      scrollToFirstError();
     }
   };
 
   return (
     <AuthLayout title={t("auth_register_title")} description={t("auth_register_description")} wide>
-      {errorMessage && <div role="alert" className="mb-5 rounded-xl border border-[#f1c9c3] bg-[#fff5f3] px-4 py-3 text-sm text-[#a13b32]">{errorMessage}</div>}
+      <FormAlert message={errorMessage} className="mb-5" />
       <form onSubmit={handleSubmit(onSubmit)} onChange={() => setErrorMessage("")} className="space-y-5" noValidate>
         <fieldset>
           <legend className={fieldLabelClass}>{t("user_type_label")}</legend>
@@ -153,7 +166,7 @@ function Register() {
               </label>
             ))}
           </div>
-          {errors.userType && <p role="alert" className={fieldErrorClass}>{errors.userType.message}</p>}
+          <FieldError message={errors.userType?.message} />
         </fieldset>
 
         <div>
@@ -162,7 +175,7 @@ function Register() {
             <Mail size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#97a4b0]" aria-hidden="true" />
             <input id="register-email" type="email" autoComplete="email" placeholder={t("email_placeholder")} aria-invalid={!!errors.email} aria-describedby={errors.email ? "register-email-error" : undefined} className={`${authInputClass} pl-11`} {...register("email", { required: t("email_required"), pattern: { value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i, message: t("invalid_email") } })} />
           </div>
-          {errors.email && <p id="register-email-error" role="alert" className={fieldErrorClass}>{errors.email.message}</p>}
+          <FieldError id="register-email-error" message={errors.email?.message} />
         </div>
 
         {!isAgency && (
@@ -173,7 +186,7 @@ function Register() {
           <div className="min-w-0">
             <label htmlFor="register-agency" className={fieldLabelClass}>{t("agency_name")}</label>
             <div className="relative"><Building2 size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#97a4b0]" aria-hidden="true" /><input id="register-agency" type="text" autoComplete="organization" placeholder={t("agency_name_placeholder")} aria-invalid={!!errors.agency_name} className={`${authInputClass} pl-11`} {...register("agency_name", { required: isAgency ? t("agency_name_required") : false, minLength: { value: 2, message: t("agency_name_too_short") } })} /></div>
-            {errors.agency_name && <p role="alert" className={fieldErrorClass}>{errors.agency_name.message}</p>}
+            <FieldError message={errors.agency_name?.message} />
           </div>
           <div className="min-w-0">
             <PhoneInputField id="register-phone-agency" control={control} errors={errors} t={t} i18n={i18n} />
@@ -181,7 +194,7 @@ function Register() {
           <div className="sm:col-span-2">
             <label htmlFor="register-idno" className={fieldLabelClass}>{t("idno_label")}</label>
             <input id="register-idno" type="text" inputMode="numeric" placeholder={t("idno_placeholder")} aria-invalid={!!errors.idno} aria-describedby={errors.idno ? "register-idno-error" : undefined} className={authInputClass} {...register("idno", { required: isAgency ? t("idno_required") : false, pattern: { value: /^\d{13}$/, message: t("idno_digits") } })} />
-            {errors.idno && <p id="register-idno-error" role="alert" className={fieldErrorClass}>{errors.idno.message}</p>}
+            <FieldError id="register-idno-error" message={errors.idno?.message} />
           </div>
         </div>}
 
@@ -193,7 +206,7 @@ function Register() {
               <input id="register-password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder={t("password_placeholder")} aria-invalid={!!errors.password} className={`${authInputClass} pl-11 pr-11`} {...register("password", { required: t("password_required"), minLength: { value: 6, message: t("password_min_length") } })} />
               <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? t("hide_password") : t("show_password")} className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#7c8b9a] hover:text-[#172b43]">{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button>
             </div>
-            {errors.password && <p role="alert" className={fieldErrorClass}>{errors.password.message}</p>}
+            <FieldError message={errors.password?.message} />
           </div>
           <div className="min-w-0">
             <label htmlFor="register-confirm" className={fieldLabelClass}>{t("confirm_password")}</label>
@@ -202,7 +215,7 @@ function Register() {
               <input id="register-confirm" type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" placeholder={t("password_placeholder")} aria-invalid={!!errors.confirmPassword} className={`${authInputClass} pl-11 pr-11`} {...register("confirmPassword", { required: t("confirm_password_required"), validate: (value) => value === password || t("passwords_do_not_match") })} />
               <button type="button" onClick={() => setShowConfirmPassword((value) => !value)} aria-label={showConfirmPassword ? t("hide_password") : t("show_password")} className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#7c8b9a] hover:text-[#172b43]">{showConfirmPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button>
             </div>
-            {errors.confirmPassword && <p role="alert" className={fieldErrorClass}>{errors.confirmPassword.message}</p>}
+            <FieldError message={errors.confirmPassword?.message} />
           </div>
         </div>
 
@@ -211,12 +224,12 @@ function Register() {
           <input id="register-invitation" type="text" placeholder={t("enter_here")} className={authInputClass} {...register("invitationCode")} />
         </div>
 
-        <div className="rounded-xl border border-[#e9e6e0] bg-[#faf9f6] p-4">
+        <div className={`rounded-xl border p-4 ${errors.termsAccepted ? "border-[#b3483d] bg-[#fff8f6]" : "border-[#e9e6e0] bg-[#faf9f6]"}`}>
           <label className="flex cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#c88f2a]" aria-invalid={!!errors.termsAccepted} {...register("termsAccepted", { required: t("please_accept_terms") })} />
             <span className="text-sm leading-6 text-[#536477]">{t("by_registering_agree")} <Link to="/termeni-si-conditii" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#9b6b22] hover:underline">{t("terms_and_conditions")}</Link> &amp; <Link to="/politica-de-confidentialitate" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#9b6b22] hover:underline">{t("privacy_policy")}</Link></span>
           </label>
-          {errors.termsAccepted && <p role="alert" className={`${fieldErrorClass} pl-8`}>{errors.termsAccepted.message}</p>}
+          <FieldError message={errors.termsAccepted?.message} className="pl-8" />
         </div>
 
         <button type="submit" disabled={isLoading} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#c88f2a] px-5 font-bold text-white transition-colors hover:bg-[#ad751c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ad751c] disabled:cursor-wait disabled:bg-[#d8c49f]">

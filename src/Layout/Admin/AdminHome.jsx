@@ -27,6 +27,7 @@ import AdminDecline from "./AdminDecline";
 import { useTranslation } from "react-i18next";
 import PlanImage1 from "@/assets/img/plan-image-1.png";
 import AgencyOfferForm from "./AgencyOfferForm";
+import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 const tabs = [
   { id: "all", label: "all_plans_tab", icon: ClipboardList },
@@ -167,15 +168,13 @@ const AdminHome = () => {
       setOfferComment("");
       setOfferForm({ applyDiscount: false, discount: "" });
       setSelectedFile(null);
-      toast.success(t("offer_submitted_success"));
+      showSuccessToast(t("offer_submitted_success"), "agency-offer-success");
       navigate("/agentie/mesaje");
     } catch (error) {
-      const errorMessage =
-        error?.data?.error ||
-        error?.data?.detail ||
-        error?.error ||
-        t("failed_to_submit_offer");
-      toast.error(errorMessage);
+      const errorMessage = extractApiError(error, t, {
+        fallbackKey: "failed_to_submit_offer",
+      }).summary;
+      showErrorToast(errorMessage, "agency-offer-error");
 
       // Added by takmim: Handle profile incomplete vs offer limit error in dashboard
       const isProfileIncomplete =
@@ -210,9 +209,10 @@ const AdminHome = () => {
     }
     try {
       await declineRequest({ id: planId }).unwrap();
-      toast.success(t("request_declined_success"));
+      showSuccessToast(t("request_declined_success"), "agency-decline-success");
     } catch (error) {
-      toast.error(error?.data?.error || t("failed_to_decline"));
+      const msg = extractApiError(error, t, { fallbackKey: "failed_to_decline" }).summary;
+      showErrorToast(msg, "agency-decline-error");
     }
   };
 

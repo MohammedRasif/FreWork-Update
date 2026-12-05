@@ -5,7 +5,7 @@ import landscape from "../../assets/img/Mask group (3).png";
 import BrandWordmark from "@/components/BrandWordmark";
 import LanguageToggleButton from "../Home/LanguageToggleButton";
 
-export const authInputClass = "h-12 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-[#172b43] placeholder:text-[#96a2af] focus:border-[#bd8525] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20";
+export const authInputClass = "h-12 w-full rounded-xl border border-[#dce2e8] bg-[#fafbfc] px-4 text-[#172b43] placeholder:text-[#96a2af] transition-colors focus:border-[#bd8525] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20 aria-invalid:border-[#b3483d] aria-invalid:bg-[#fff8f6] aria-invalid:focus:border-[#b3483d] aria-invalid:focus:ring-[#b3483d]/20";
 
 function AuthLayout({ title, description, children, wide = false }) {
   const { t, i18n } = useTranslation();

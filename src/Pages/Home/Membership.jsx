@@ -6,12 +6,12 @@ import "react-toastify/dist/ReactToastify.css";
 import { ArrowUpRight, Award, BadgeCheck, Building2, Compass, Heart, RotateCcw, Search, Star, X } from "lucide-react";
 import { useGetAllAgencyQuery, useGetTopAgencyQuery, useSearchAgencyQuery } from "@/redux/features/baseApi";
 import { useAddToFavoritMutation } from "@/redux/features/withAuth";
+import { getDestinationCategoryLabel, normalizeCategoryCode } from "@/lib/choices";
 
 const asList = (value) => Array.isArray(value) ? value : Array.isArray(value?.results) ? value.results : [];
 
 function categoryLabel(category, t) {
-  const labels = { beach: "beach", mountain: "mountain", desert: "agency_desert", island: "agency_island" };
-  return labels[category] ? t(labels[category]) : category;
+  return getDestinationCategoryLabel(category, t);
 }
 
 function AgencyLogo({ agency, size = "h-12 w-12" }) {
@@ -119,11 +119,26 @@ function Membership() {
     setFavoriteIds(allAgencies.filter((agency) => Array.isArray(agency.favorite_users) && agency.favorite_users.includes(currentUserId)).map((agency) => agency.user));
   }, [allData, currentUserId]);
 
-  const categories = useMemo(() => [...new Set(allAgencies.flatMap((agency) => Array.isArray(agency.service_categories) ? agency.service_categories : []))], [allData]);
+  const categories = useMemo(
+    () => [
+      ...new Set(
+        allAgencies
+          .flatMap((agency) => (Array.isArray(agency.service_categories) ? agency.service_categories : []))
+          .map((item) => normalizeCategoryCode(item) || item)
+          .filter(Boolean)
+      ),
+    ],
+    [allData]
+  );
   const agencies = useMemo(() => {
     const source = debouncedSearch && debouncedSearch === search.trim() && searchedData ? asList(searchedData) : allAgencies;
     const query = search.trim().toLocaleLowerCase();
-    return source.filter((agency) => (!query || String(agency.agency_name || "").toLocaleLowerCase().includes(query)) && (!category || agency.service_categories?.includes(category)));
+    return source.filter((agency) => {
+      const matchesQuery = !query || String(agency.agency_name || "").toLocaleLowerCase().includes(query);
+      if (!category) return matchesQuery;
+      const agencyCategories = (agency.service_categories || []).map((c) => normalizeCategoryCode(c) || c);
+      return matchesQuery && agencyCategories.includes(category);
+    });
   }, [allData, searchedData, debouncedSearch, search, category]);
   const hasFilters = Boolean(search || category);
   const clearFilters = () => { setSearch(""); setDebouncedSearch(""); setCategory(""); };
