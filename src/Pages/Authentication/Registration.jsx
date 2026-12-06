@@ -62,9 +62,7 @@ function PhoneInputField({ id, control, errors, t, i18n }) {
           </div>
         )}
       />
-      {error && (
-        <FieldError id={`${id}-error`} message={error.message || t("invalid_phone")} />
-      )}
+      <FieldError id={`${id}-error`} message={errors.telephone_number?.message} />
     </div>
   );
 }

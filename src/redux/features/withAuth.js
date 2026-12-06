@@ -106,7 +106,8 @@ export const sqQuery = createApi({
         method: "PATCH",
         body: { language },
       }),
-      invalidatesTags: ["UserProfile"],
+      // Keep both channel status widgets synced whenever navbar or popover changes language
+      invalidatesTags: ["UserProfile", "TelegramStatus", "WhatsappStatus"],
     }),
     getTuristProfile: builder.query({
       query: () => "/tourist/profile/",

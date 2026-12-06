@@ -34,6 +34,8 @@ import {
   DESTINATION_CATEGORY_OPTIONS,
   MEAL_PLAN_OPTIONS,
 } from "@/lib/choices";
+import { useMessagingChannels } from "@/hooks/useMessagingChannels";
+import { HeroMessagingConnectSection } from "@/components/MessagingChannelsShared";
 
 const VALID_TRAVEL_TYPES = new Set([
   "family",
@@ -179,6 +181,10 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
   const uiStep = currentStep <= 4 ? 1 : currentStep === 6 ? 2 : 3;
   const totalUiSteps = 3;
   const progressPercentage = (uiStep / totalUiSteps) * 100;
+  const messagingChannels = useMessagingChannels({
+    fetchStatus: uiStep === 3,
+    pollChannels: { telegram: uiStep === 3, whatsapp: uiStep === 3 },
+  });
 
   const handleBudgetClick = () => {
     if (isPopupOpened && !showBudgetMessage && !hasWarningBeenShown) {
@@ -582,10 +588,14 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
     required: t("location_to_required"),
   });
 
-  const { ref: budgetFormRef, ...budgetRest } = register("budget", {
-    required: t("budget_required"),
-    validate: (value) => Number(value) > 0 || t("budget_must_be_positive"),
-  });
+  // Register budget programmatically so <input type="range"> stays strictly React-controlled
+  // without RHF's DOM ref overwriting the initial value on first popup mount.
+  useEffect(() => {
+    register("budget", {
+      required: t("budget_required"),
+      validate: (value) => Number(value) > 0 || t("budget_must_be_positive"),
+    });
+  }, [register, t]);
 
   const { ref: touristSpotsFormRef, ...touristSpotsRest } = register("touristSpots");
 
@@ -645,6 +655,19 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
     setCurrentStep(5);
   };
 
+  const handleGuestChannelConnect = () => {
+    localStorage.setItem(
+      "pendingPlan",
+      JSON.stringify({
+        ...formData,
+        ...getValues(),
+        confirmation: Boolean(formData.confirmation),
+      }),
+    );
+    showErrorToast(t("please_login"), "request-login-required");
+    navigate("/inregistrare", { state: { fromLogin: true } });
+  };
+
   const handleSkipDetails = () => {
     setFormError("");
     setValue("typeOfAccommodation", "");
@@ -695,7 +718,7 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
 
   return (
     // Modified by takmim: Removed transition-all duration-300 to prevent animation clash / white flicker
-    <div ref={containerRef} className="request-popup-form w-full max-w-2xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden">
+    <div ref={containerRef} className="request-popup-form w-full max-w-2xl max-h-[90dvh] overflow-y-auto mx-auto bg-white rounded-2xl shadow-2xl overflow-x-hidden">
       {/* ── Progress Header ─────────────────────────────────────────────── */}
       <div className="px-5 pt-5 pb-3">
         <div className="flex items-center justify-between mb-1">
@@ -922,39 +945,45 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
               </div>
             </div>
 
-            {/* Budget Slider */}
+            {/* Budget Slider (strictly React-controlled to prevent RHF ref sync snapping back to default on first open) */}
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label htmlFor="request-budget" className="block text-[10px] font-bold text-gray-800 uppercase tracking-wider">
                   {t("budget_label")}
                 </label>
                 <span className="text-base font-bold text-gray-800">
-                  €{parseInt(formData.budget || 5000).toLocaleString(i18n.language === "ro" ? "ro-RO" : "ru-RU")}
+                  €{Number(formData.budget || 5000).toLocaleString(i18n.language === "ro" ? "ro-RO" : "ru-RU")}
                 </span>
               </div>
-              <input
-                {...budgetRest}
-                id="request-budget"
-                type="range"
-                min={100}
-                max={BUDGET_MAX}
-                step={BUDGET_STEP}
-                value={formData.budget || 5000}
-                aria-invalid={Boolean(errors.budget)}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  updateFormData("budget", value);
-                  setValue("budget", value, { shouldValidate: true });
-                }}
-                ref={(el) => {
-                  budgetFormRef(el);
-                  budgetRef.current = el;
-                }}
-                className="w-full h-2 rounded-full appearance-none cursor-pointer"
-                style={{
-                  background: `linear-gradient(to right, #DD9E2C ${((parseInt(formData.budget || 5000)) / BUDGET_MAX) * 100}%, #e5e7eb ${((parseInt(formData.budget || 5000)) / BUDGET_MAX) * 100}%)`,
-                }}
-              />
+              {(() => {
+                const budgetNumeric = Number(formData.budget || 5000);
+                const budgetPercent = Math.min(
+                  100,
+                  Math.max(0, ((budgetNumeric - 100) / (BUDGET_MAX - 100)) * 100),
+                );
+                return (
+                  <input
+                    id="request-budget"
+                    name="budget"
+                    type="range"
+                    min={100}
+                    max={BUDGET_MAX}
+                    step={BUDGET_STEP}
+                    value={budgetNumeric}
+                    aria-invalid={Boolean(errors.budget)}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      updateFormData("budget", value);
+                      setValue("budget", value, { shouldValidate: true, shouldDirty: true });
+                    }}
+                    ref={budgetRef}
+                    className="w-full h-2 rounded-full appearance-none cursor-pointer"
+                    style={{
+                      background: `linear-gradient(to right, #DD9E2C ${budgetPercent}%, #e5e7eb ${budgetPercent}%)`,
+                    }}
+                  />
+                );
+              })()}
               <FieldError id="popup-budget-error" message={errors.budget?.message} />
             </div>
 
@@ -1127,6 +1156,19 @@ export default function BannerSectionPopup({ closeForm, initialStep = 1 }) {
               })}
               type="hidden"
               value={formData.confirmation ? "true" : "false"}
+            />
+
+            {/* Instant notification channel connection (WhatsApp & Telegram + synced language toggle) */}
+            <HeroMessagingConnectSection
+              hasToken={messagingChannels.hasToken}
+              chosenLanguage={messagingChannels.chosenLanguage}
+              onChangeLanguage={messagingChannels.handleLanguageChange}
+              isUpdatingLanguage={messagingChannels.isUpdatingLanguage}
+              channelData={messagingChannels.channelData}
+              awaitingChannels={messagingChannels.awaitingChannels}
+              onConnect={messagingChannels.handleConnect}
+              onToggle={messagingChannels.handleToggle}
+              onRequireAuth={handleGuestChannelConnect}
             />
 
             {/* Send Request button */}

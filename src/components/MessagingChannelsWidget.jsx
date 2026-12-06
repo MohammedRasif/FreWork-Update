@@ -1,113 +1,22 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, Loader2, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { toast } from "react-toastify";
-import { router } from "@/routes/routes.jsx";
-import { extractApiError, showErrorToast } from "@/lib/formErrors";
+import { useMessagingChannels } from "@/hooks/useMessagingChannels";
 import {
-  useDisconnectTelegramMutation,
-  useDisconnectWhatsappMutation,
-  useGenerateTelegramLinkMutation,
-  useGenerateWhatsappLinkMutation,
-  useGetTelegramStatusQuery,
-  useGetWhatsappStatusQuery,
-  useShowUserInpormationQuery,
-  useToggleTelegramNotificationsMutation,
-  useToggleWhatsappNotificationsMutation,
-} from "@/redux/features/withAuth";
-
-function subscribeAuth(callback) {
-  const unsubRouter = router.subscribe(callback);
-  window.addEventListener("storage", callback);
-  window.addEventListener("focus", callback);
-  return () => {
-    unsubRouter();
-    window.removeEventListener("storage", callback);
-    window.removeEventListener("focus", callback);
-  };
-}
-
-function getHasToken() {
-  return Boolean(localStorage.getItem("access_token"));
-}
-
-function getStatusMeta(verified, enabled, t) {
-  if (!verified) {
-    return {
-      label: t("channels_not_connected"),
-      dotClass: "bg-[#94a3b8]",
-      badgeClass: "bg-[#f1f5f9] text-[#64748b]",
-    };
-  }
-  if (enabled) {
-    return {
-      label: t("channels_active"),
-      dotClass: "bg-[#22c55e]",
-      badgeClass: "bg-[#dcfce7] text-[#15803d]",
-    };
-  }
-  return {
-    label: t("channels_paused"),
-    dotClass: "bg-[#f59e0b]",
-    badgeClass: "bg-[#fef3c7] text-[#b45309]",
-  };
-}
-
-function TelegramIcon({ className = "h-[22px] w-[22px]" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
-    </svg>
-  );
-}
-
-function WhatsAppIcon({ className = "h-6 w-6" }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M12.03 2C6.5 2 2 6.48 2 12c0 1.97.57 3.81 1.56 5.36L2 22l4.79-1.52A9.96 9.96 0 0012.03 22C17.55 22 22 17.52 22 12S17.55 2 12.03 2zm5.5 14.12c-.23.65-1.36 1.24-1.88 1.31-.49.07-1.12.1-1.81-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.19-1.18-1.57-1.18-2.99s.75-2.12 1.01-2.41c.27-.29.58-.36.77-.36h.56c.18 0 .42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.15.17-.31.38-.44.51-.15.14-.3.3-.13.59.17.29.76 1.25 1.63 2.03 1.12 1 2.07 1.31 2.36 1.46.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.15.27.1 1.69.8 1.98.94.29.15.49.22.56.34.07.12.07.7-.16 1.35z" />
-    </svg>
-  );
-}
-
-const CHANNEL_ORDER = ["whatsapp", "telegram"];
-
-const CHANNEL_META = {
-  whatsapp: {
-    key: "whatsapp",
-    label: "WhatsApp",
-    Icon: WhatsAppIcon,
-    fabIconClass: "h-6 w-6",
-    popoverIconClass: "h-4 w-4",
-    ctaIconClass: "h-4 w-4 shrink-0",
-    fabBgClass: "bg-[#25D366] shadow-[0_8px_24px_rgba(37,211,102,0.34)] focus-visible:outline-[#25D366]",
-    badgeBgClass: "bg-[#25D366]",
-    ctaClass:
-      "bg-[#25D366] hover:bg-[#1da851] shadow-[0_6px_16px_rgba(37,211,102,0.28)] focus-visible:outline-[#25D366]",
-    switchOnClass: "bg-[#25D366] focus-visible:outline-[#25D366]",
-    connectTranslationKey: "channels_connect_whatsapp",
-  },
-  telegram: {
-    key: "telegram",
-    label: "Telegram",
-    Icon: TelegramIcon,
-    fabIconClass: "h-[22px] w-[22px]",
-    popoverIconClass: "h-[15px] w-[15px]",
-    ctaIconClass: "h-[15px] w-[15px] shrink-0",
-    fabBgClass: "bg-[#229ED9] shadow-[0_8px_24px_rgba(34,158,217,0.34)] focus-visible:outline-[#229ED9]",
-    badgeBgClass: "bg-[#229ED9]",
-    ctaClass:
-      "bg-[#229ED9] hover:bg-[#1a86ba] shadow-[0_6px_16px_rgba(34,158,217,0.28)] focus-visible:outline-[#229ED9]",
-    switchOnClass: "bg-[#229ED9] focus-visible:outline-[#229ED9]",
-    connectTranslationKey: "channels_connect_telegram",
-  },
-};
+  CHANNEL_ORDER,
+  NotificationLanguageBar,
+  getStatusMeta,
+} from "@/components/MessagingChannelsShared";
 
 function ChannelPopoverContent({
   channelConfig,
+  chosenLanguage,
+  isUpdatingLanguage,
   isAwaitingVerification,
   onConnect,
   onToggle,
   onDisconnect,
+  onChangeLanguage,
   onClose,
   t,
 }) {
@@ -131,6 +40,13 @@ function ChannelPopoverContent({
           <span>{statusMeta.label}</span>
         </span>
       </div>
+
+      {/* Show active notification language (RO / RU) + 1-click switcher synced with top navbar */}
+      <NotificationLanguageBar
+        chosenLanguage={chosenLanguage}
+        onChangeLanguage={onChangeLanguage}
+        disabled={isUpdatingLanguage}
+      />
 
       <div className="mt-3 border-t border-[#f1f5f9] pt-3">
         {channelConfig.verified ? (
@@ -253,11 +169,9 @@ function ChannelPopoverContent({
 }
 
 export default function MessagingChannelsWidget() {
-  const { t, i18n } = useTranslation();
-  const hasToken = useSyncExternalStore(subscribeAuth, getHasToken, () => false);
+  const { t } = useTranslation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [popoverState, setPopoverState] = useState({ active: null, displayed: null });
-  const [awaitingChannels, setAwaitingChannels] = useState({ telegram: false, whatsapp: false });
   const containerRef = useRef(null);
   const mainButtonRef = useRef(null);
   const channelButtonRefs = useRef({});
@@ -266,66 +180,29 @@ export default function MessagingChannelsWidget() {
   const displayedChannel = popoverState.displayed;
 
   const {
-    data: userProfile,
-    error: userProfileError,
-  } = useShowUserInpormationQuery(undefined, { skip: !hasToken });
-
-  const {
-    data: telegramStatus,
-    isLoading: isTelegramLoading,
-    refetch: refetchTelegram,
-  } = useGetTelegramStatusQuery(undefined, {
-    skip: !hasToken || (!isMenuOpen && activeChannel !== "telegram"),
-    pollingInterval: activeChannel === "telegram" && awaitingChannels.telegram ? 3000 : 0,
+    hasToken,
+    userProfileError,
+    chosenLanguage,
+    hasAnyVerified,
+    awaitingChannels,
+    channelData,
+    isUpdatingLanguage,
+    handleLanguageChange,
+    handleConnect,
+    handleToggle,
+    handleDisconnect,
+  } = useMessagingChannels({
+    fetchStatus: isMenuOpen || Boolean(activeChannel),
+    pollChannels: {
+      telegram: activeChannel === "telegram",
+      whatsapp: activeChannel === "whatsapp",
+    },
   });
-
-  const {
-    data: whatsappStatus,
-    isLoading: isWhatsappLoading,
-    refetch: refetchWhatsapp,
-  } = useGetWhatsappStatusQuery(undefined, {
-    skip: !hasToken || (!isMenuOpen && activeChannel !== "whatsapp"),
-    pollingInterval: activeChannel === "whatsapp" && awaitingChannels.whatsapp ? 3000 : 0,
-  });
-
-  const [generateTelegramLink, { isLoading: isGenTg }] = useGenerateTelegramLinkMutation();
-  const [toggleTelegram, { isLoading: isToggleTg }] = useToggleTelegramNotificationsMutation();
-  const [disconnectTelegram, { isLoading: isDiscTg }] = useDisconnectTelegramMutation();
-
-  const [generateWhatsappLink, { isLoading: isGenWa }] = useGenerateWhatsappLinkMutation();
-  const [toggleWhatsapp, { isLoading: isToggleWa }] = useToggleWhatsappNotificationsMutation();
-  const [disconnectWhatsapp, { isLoading: isDiscWa }] = useDisconnectWhatsappMutation();
-
-  const telegramVerified = Boolean(
-    telegramStatus?.telegram_verified ?? userProfile?.telegram_verified,
-  );
-  const whatsappVerified = Boolean(
-    whatsappStatus?.whatsapp_verified ?? userProfile?.whatsapp_verified,
-  );
-  const telegramEnabled = Boolean(
-    telegramStatus?.telegram_notifications_enabled ?? userProfile?.telegram_notifications_enabled,
-  );
-  const whatsappEnabled = Boolean(
-    whatsappStatus?.whatsapp_notifications_enabled ?? userProfile?.whatsapp_notifications_enabled,
-  );
-
-  useEffect(() => {
-    setAwaitingChannels((prev) => {
-      if ((!prev.telegram || !telegramVerified) && (!prev.whatsapp || !whatsappVerified)) {
-        return prev;
-      }
-      return {
-        telegram: prev.telegram && !telegramVerified,
-        whatsapp: prev.whatsapp && !whatsappVerified,
-      };
-    });
-  }, [telegramVerified, whatsappVerified]);
 
   useEffect(() => {
     if (!hasToken) {
       setIsMenuOpen(false);
       setPopoverState({ active: null, displayed: null });
-      setAwaitingChannels({ telegram: false, whatsapp: false });
     }
   }, [hasToken]);
 
@@ -371,9 +248,6 @@ export default function MessagingChannelsWidget() {
     return null;
   }
 
-  const chosenLanguage = i18n.language?.startsWith("ru") ? "ru" : "ro";
-  const hasAnyVerified = telegramVerified || whatsappVerified;
-
   const closePopover = () => {
     const targetButton = activeChannel ? channelButtonRefs.current[activeChannel] : null;
     setPopoverState((prev) => ({ active: null, displayed: prev.displayed }));
@@ -397,94 +271,6 @@ export default function MessagingChannelsWidget() {
     );
   };
 
-  const handleConnect = async (channel) => {
-    const label = CHANNEL_META[channel].label;
-    try {
-      // BUG FIX — Problem: Connect clicked before toggling left backend Profile.chosen_language on default instead of active website language | Solution: Sync chosen_language on both Connect requests
-      const res =
-        channel === "telegram"
-          ? await generateTelegramLink({ chosen_language: chosenLanguage }).unwrap()
-          : await generateWhatsappLink({ chosen_language: chosenLanguage }).unwrap();
-      if (res?.url) {
-        window.open(res.url, "_blank", "noopener,noreferrer");
-        setAwaitingChannels((prev) => ({ ...prev, [channel]: true }));
-      }
-    } catch (err) {
-      showErrorToast(
-        extractApiError(err, t, {
-          fallbackKey: "channels_link_error",
-          fallbackParams: { channel: label },
-        }).summary,
-        "channels-link-error",
-      );
-    }
-  };
-
-  const handleToggle = async (channel, nextEnabled) => {
-    const label = CHANNEL_META[channel].label;
-    try {
-      if (channel === "telegram") {
-        await toggleTelegram({ enabled: nextEnabled, chosen_language: chosenLanguage }).unwrap();
-      } else {
-        await toggleWhatsapp({ enabled: nextEnabled, chosen_language: chosenLanguage }).unwrap();
-      }
-      toast.success(t("channels_toggle_success", { channel: label }));
-    } catch (err) {
-      showErrorToast(
-        extractApiError(err, t, {
-          fallbackKey: "channels_action_error",
-          fallbackParams: { channel: label },
-        }).summary,
-        "channels-toggle-error",
-      );
-    }
-  };
-
-  const handleDisconnect = async (channel) => {
-    const label = CHANNEL_META[channel].label;
-    try {
-      if (channel === "telegram") {
-        await disconnectTelegram().unwrap();
-      } else {
-        await disconnectWhatsapp().unwrap();
-      }
-      toast.success(t("channels_disconnect_success", { channel: label }));
-    } catch (err) {
-      showErrorToast(
-        extractApiError(err, t, {
-          fallbackKey: "channels_action_error",
-          fallbackParams: { channel: label },
-        }).summary,
-        "channels-disconnect-error",
-      );
-    }
-  };
-
-  const channelData = {
-    telegram: {
-      ...CHANNEL_META.telegram,
-      verified: telegramVerified,
-      enabled: telegramEnabled,
-      identity: telegramStatus?.telegram_username
-        ? `@${telegramStatus.telegram_username.replace(/^@/, "")}`
-        : "",
-      isStatusLoading: isTelegramLoading,
-      isMutating: isGenTg || isToggleTg || isDiscTg,
-      connectLabel: t(CHANNEL_META.telegram.connectTranslationKey),
-      onRefresh: refetchTelegram,
-    },
-    whatsapp: {
-      ...CHANNEL_META.whatsapp,
-      verified: whatsappVerified,
-      enabled: whatsappEnabled,
-      identity: whatsappStatus?.whatsapp_phone_number || "",
-      isStatusLoading: isWhatsappLoading,
-      isMutating: isGenWa || isToggleWa || isDiscWa,
-      connectLabel: t(CHANNEL_META.whatsapp.connectTranslationKey),
-      onRefresh: refetchWhatsapp,
-    },
-  };
-
   const popoverChannelKey = activeChannel ?? displayedChannel;
   const channelConfig = popoverChannelKey ? channelData[popoverChannelKey] : null;
   const isPopoverVisible = Boolean(isMenuOpen && activeChannel);
@@ -497,7 +283,7 @@ export default function MessagingChannelsWidget() {
         aria-label={channelConfig?.label ?? t("channels_widget_title")}
         aria-hidden={!isPopoverVisible}
         inert={!isPopoverVisible}
-        className={`absolute bottom-[180px] right-0 max-h-[calc(100dvh-210px)] w-[calc(100vw-2.5rem)] max-w-[292px] overflow-y-auto rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-[0_18px_42px_rgba(15,23,42,0.18)] transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:bottom-0 sm:right-16 sm:w-[292px] ${
+        className={`absolute bottom-[180px] right-0 max-h-[calc(100dvh-210px)] w-[calc(100vw-2.5rem)] max-w-[300px] overflow-y-auto rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-[0_18px_42px_rgba(15,23,42,0.18)] transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:bottom-0 sm:right-16 sm:w-[300px] ${
           isPopoverVisible
             ? "visible translate-x-0 translate-y-0 scale-100 opacity-100"
             : "invisible pointer-events-none translate-y-2 scale-95 opacity-0 sm:translate-y-0 sm:translate-x-3"
@@ -507,10 +293,13 @@ export default function MessagingChannelsWidget() {
           <ChannelPopoverContent
             key={channelConfig.key}
             channelConfig={channelConfig}
+            chosenLanguage={chosenLanguage}
+            isUpdatingLanguage={isUpdatingLanguage}
             isAwaitingVerification={Boolean(awaitingChannels[channelConfig.key])}
             onConnect={handleConnect}
             onToggle={handleToggle}
             onDisconnect={handleDisconnect}
+            onChangeLanguage={handleLanguageChange}
             onClose={closePopover}
             t={t}
           />

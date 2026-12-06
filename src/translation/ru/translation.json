@@ -1397,5 +1397,11 @@
   "discount_range_error": "Процент скидки должен быть от 1% до 100%.",
   "current_password_required": "Введите текущий пароль.",
   "new_password_required": "Введите новый пароль.",
-  "confirm_new_password_required": "Подтвердите новый пароль."
+  "confirm_new_password_required": "Подтвердите новый пароль.",
+  "channels_language_label": "Язык уведомлений",
+  "channels_language_navbar_hint": "Синхронизируется с языком сайта в верхнем меню (RO / RU).",
+  "channels_language_updated": "Язык уведомлений установлен: {{language}}.",
+  "channels_hero_step3_title": "Получайте предложения мгновенно",
+  "channels_hero_step3_subtitle": "Подключите WhatsApp или Telegram для мгновенных уведомлений о предложениях.",
+  "channels_hero_guest_hint": "Подключение станет доступно сразу после входа — данные вашей заявки сохранятся."
 }

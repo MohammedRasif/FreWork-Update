@@ -1394,5 +1394,11 @@
   "discount_range_error": "Procentul reducerii trebuie să fie între 1% și 100%.",
   "current_password_required": "Introdu parola actuală.",
   "new_password_required": "Introdu parola nouă.",
-  "confirm_new_password_required": "Confirmă parola nouă."
+  "confirm_new_password_required": "Confirmă parola nouă.",
+  "channels_language_label": "Limba notificărilor",
+  "channels_language_navbar_hint": "Sincronizată cu limba site-ului din bara de sus (RO / RU).",
+  "channels_language_updated": "Limba notificărilor a fost setată pe {{language}}.",
+  "channels_hero_step3_title": "Primește ofertele instant",
+  "channels_hero_step3_subtitle": "Conectează WhatsApp sau Telegram pentru alerte în timp real despre oferte.",
+  "channels_hero_guest_hint": "Conectarea va fi disponibilă imediat după autentificare — detaliile cererii tale se păstrează."
 }
