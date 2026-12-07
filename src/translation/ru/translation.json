@@ -1351,6 +1351,8 @@
   "channels_connect_whatsapp": "Подключить WhatsApp",
   "channels_disconnect": "Отключить",
   "channels_waiting_verification": "Ожидаем подтверждения... Нажмите Start в {{channel}}, затем проверьте статус.",
+  "channels_waiting_whatsapp": "Ожидаем подтверждения... Отправьте готовое сообщение в WhatsApp, затем проверьте статус.",
+  "channels_waiting_telegram": "Ожидаем подтверждения... Нажмите Start в Telegram, затем проверьте статус.",
   "channels_refresh_status": "Проверить статус",
   "channels_toggle_success": "Настройки уведомлений {{channel}} обновлены.",
   "channels_disconnect_success": "Аккаунт {{channel}} отключён.",

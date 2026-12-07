@@ -1348,6 +1348,8 @@
   "channels_connect_whatsapp": "Conectează WhatsApp",
   "channels_disconnect": "Deconectează",
   "channels_waiting_verification": "Așteptăm confirmarea... Apasă Start în {{channel}}, apoi verifică statusul.",
+  "channels_waiting_whatsapp": "Așteptăm confirmarea... Trimite mesajul precompletat în WhatsApp, apoi verifică statusul.",
+  "channels_waiting_telegram": "Așteptăm confirmarea... Apasă Start în Telegram, apoi verifică statusul.",
   "channels_refresh_status": "Verifică statusul",
   "channels_toggle_success": "Preferințele pentru {{channel}} au fost actualizate.",
   "channels_disconnect_success": "Contul {{channel}} a fost deconectat.",

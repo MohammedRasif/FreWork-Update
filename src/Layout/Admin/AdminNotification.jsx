@@ -58,9 +58,19 @@ export default function AdminNotification({ compact = false }) {
   }, [token, markAsSeen, t]);
 
   const openNotification = item => {
-    if (item.target_url) navigate(item.target_url);
-    else if (item.plan_id) navigate(`/cereri/${item.plan_id}`);
-    else toast.error(t("no_target_url"));
+    if (item.target_url) {
+      // Normalize relative target_url values with a leading '/' so historical notifications also resolve cleanly
+      const rawTarget = String(item.target_url).trim();
+      if (/^https?:\/\//i.test(rawTarget)) {
+        window.open(rawTarget, "_blank", "noopener,noreferrer");
+      } else {
+        navigate(rawTarget.startsWith("/") ? rawTarget : `/${rawTarget}`);
+      }
+    } else if (item.plan_id) {
+      navigate(`/cereri/${item.plan_id}`);
+    } else {
+      toast.error(t("no_target_url"));
+    }
   };
 
   const closeDelete = () => { if (!isDeleting) setSelectedId(null); };

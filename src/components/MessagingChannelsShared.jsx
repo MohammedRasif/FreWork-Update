@@ -34,6 +34,7 @@ export const CHANNEL_META = {
       "bg-[#25D366] hover:bg-[#1da851] shadow-[0_6px_16px_rgba(37,211,102,0.28)] focus-visible:outline-[#25D366]",
     switchOnClass: "bg-[#25D366] focus-visible:outline-[#25D366]",
     connectTranslationKey: "channels_connect_whatsapp",
+    waitingTranslationKey: "channels_waiting_whatsapp",
   },
   telegram: {
     key: "telegram",
@@ -49,6 +50,7 @@ export const CHANNEL_META = {
       "bg-[#229ED9] hover:bg-[#1a86ba] shadow-[0_6px_16px_rgba(34,158,217,0.28)] focus-visible:outline-[#229ED9]",
     switchOnClass: "bg-[#229ED9] focus-visible:outline-[#229ED9]",
     connectTranslationKey: "channels_connect_telegram",
+    waitingTranslationKey: "channels_waiting_telegram",
   },
 };
 
@@ -269,7 +271,7 @@ export function HeroMessagingConnectSection({
                     {isAwaiting && (
                       <div className="flex items-center justify-between gap-2 rounded-md border border-[#ead9b7] bg-[#fffaf0] px-2 py-1 text-[10px] text-[#6d5120]">
                         <span className="truncate">
-                          {t("channels_waiting_verification", { channel: item.label })}
+                          {t(item.waitingTranslationKey)}
                         </span>
                         <button
                           type="button"

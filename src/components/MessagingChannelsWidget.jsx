@@ -139,7 +139,7 @@ function ChannelPopoverContent({
             {isAwaitingVerification && (
               <div className="mt-2.5 rounded-lg border border-[#ead9b7] bg-[#fffaf0] px-2.5 py-2 text-[11px] leading-4 text-[#6d5120]">
                 <p>
-                  <span>{t("channels_waiting_verification", { channel: channelConfig.label })}</span>
+                  <span>{t(channelConfig.waitingTranslationKey)}</span>
                 </p>
                 <button
                   type="button"
