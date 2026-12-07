@@ -21,6 +21,7 @@ import { getOfferConversationPath } from "@/lib/chatOffers";
 import TourPlanPopup from "./TourPlanpopup";
 import { DESTINATION_CATEGORY_OPTIONS } from "@/lib/choices";
 import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
+import { comparePlanTimestampDesc } from "@/lib/formatTimestamp";
 
 const emptyFilters = {
   search: "",
@@ -82,7 +83,7 @@ const TourPlanDouble = () => {
       if (minimum !== null && Number.isFinite(minimum) && budget < minimum) return false;
       if (maximum !== null && Number.isFinite(maximum) && budget > maximum) return false;
       return true;
-    }).sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0));
+    }).sort(comparePlanTimestampDesc);
   }, [tours, filters]);
 
   const tourPlanPublicUser = useMemo(

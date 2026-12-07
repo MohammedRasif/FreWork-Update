@@ -30,6 +30,7 @@ import { useTranslation } from "react-i18next";
 import { FaClock } from "react-icons/fa6";
 import i18n from "../../../i18n.js";
 import PlanImage1 from "@/assets/img/plan-image-1.png";
+import RequestTimestamp from "@/components/RequestTimestamp";
 
 
 const token = localStorage.getItem("access_token");
@@ -349,12 +350,17 @@ function PublishedPlan() {
                   <div className="p-4 sm:p-6 pb-4">
                     <div className="flex flex-col sm:flex-row justify-between items-start mb-4">
                       <div>
-                        <h2 className="mb-2 text-xl font-bold tracking-tight text-[#172b43] sm:text-2xl">
+                        <h2 className="mb-1.5 text-xl font-bold tracking-tight text-[#172b43] sm:text-2xl">
                           {t("tour_from_to", {
                             from: plan.location_from,
                             to: plan.location_to,
                           })}
                         </h2>
+                        <RequestTimestamp
+                          publishedAt={plan.published_at}
+                          createdAt={plan.created_at}
+                          className="mb-2.5"
+                        />
                         <div className="space-y-1 text-xs sm:text-sm text-gray-600">
                           <p>
                             {t("willing_to_go")}{" "}

@@ -47,6 +47,7 @@ import i18n from "../../i18n.js";
 import { localizedContent } from "@/lib/localizedContent";
 import { getOfferConversationPath } from "@/lib/chatOffers";
 import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
+import RequestTimestamp from "@/components/RequestTimestamp";
 
 
 export default function CreatedPlanCard({ plan, setCreatedPlans }) {
@@ -123,11 +124,18 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-5">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <div className="col-span-2 space-y-3">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a36f1d]">
-              {plan.source === "meta_ads" && plan.is_incomplete
-                ? t("meta_lead_draft_label")
-                : t("created_plan")}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a36f1d]">
+                {plan.source === "meta_ads" && plan.is_incomplete
+                  ? t("meta_lead_draft_label")
+                  : t("created_plan")}
+              </p>
+              <RequestTimestamp
+                publishedAt={plan.published_at}
+                createdAt={plan.created_at}
+                variant="pill"
+              />
+            </div>
             <h4 className="break-words text-xl font-bold leading-snug tracking-tight text-[#172b43] sm:text-2xl">
               {plan.is_incomplete && !plan.location_from && !plan.location_to
                 ? t("meta_incomplete_title")
@@ -258,6 +266,11 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
                         ? t("meta_incomplete_title")
                         : `${plan.location_from || t("na")} ${t("to")} ${plan.location_to || t("na")}`}
                     </h3>
+                    <RequestTimestamp
+                      publishedAt={plan.published_at}
+                      createdAt={plan.created_at}
+                      className="mt-1"
+                    />
                   </DialogHeader>
                   <div className="space-y-4">
                     <div className="flex  justify-between">
@@ -400,8 +413,11 @@ export default function CreatedPlanCard({ plan, setCreatedPlans }) {
                       <h1 className="text-xl font-semibold">
                         {t("agencies_who_made_offers")}
                       </h1>
-                      {plan?.offers?.map((offer) => (
-                        <div className="flex items-center justify-between p-4 rounded-xl w-full">
+                      {plan?.offers?.map((offer, offerIdx) => (
+                        <div
+                          key={offer?.id || offerIdx}
+                          className="flex items-center justify-between p-4 rounded-xl w-full"
+                        >
                           <div className="flex items-center gap-3">
                             <img
                               src={

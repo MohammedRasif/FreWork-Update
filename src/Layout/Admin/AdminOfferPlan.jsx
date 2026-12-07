@@ -18,6 +18,7 @@ import { toast } from "react-toastify";
 import { useTranslation } from "react-i18next";
 import i18n from "../../../i18n.js";
 import PlanImage1 from "@/assets/img/plan-image-1.png";
+import RequestTimestamp from "@/components/RequestTimestamp";
 
 
 function AdminOfferPlan() {
@@ -297,9 +298,14 @@ function AdminOfferPlan() {
                   <div className="p-3 sm:p-4 lg:p-6 pb-2 sm:pb-3 lg:pb-4">
                     <div className="mb-4 flex flex-col gap-3">
                       <div className="min-w-0">
-                        <h2 className="mb-2 break-words text-xl font-bold tracking-tight text-[#172b43] sm:text-2xl">
+                        <h2 className="mb-1.5 break-words text-xl font-bold tracking-tight text-[#172b43] sm:text-2xl">
                           {destination}
                         </h2>
+                        <RequestTimestamp
+                          publishedAt={tourPlan.published_at}
+                          createdAt={tourPlan.created_at}
+                          className="mb-2.5"
+                        />
                         <div className="space-y-1 text-xs sm:text-sm lg:text-sm text-gray-600">
                           <p>
                             {t("willing_to_go_on")}{" "}

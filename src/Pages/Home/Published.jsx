@@ -9,6 +9,7 @@ import TourPlanCard from "@/components/TourPlanCard";
 import { ArrowUpRight } from "lucide-react";
 import { useGetTourPlanPublicQuery } from "@/redux/features/withAuth";
 import { useTranslation } from "react-i18next";
+import { comparePlanTimestampDesc } from "@/lib/formatTimestamp";
 
 const Published = () => {
   const { t } = useTranslation();
@@ -17,7 +18,7 @@ const Published = () => {
 
   const categories = useMemo(() => {
     const plans = Array.isArray(data) ? data : [];
-    const sorted = [...plans].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const sorted = [...plans].sort(comparePlanTimestampDesc);
     return [
       { key: "beach", label: "beach_trips" },
       { key: "mountain", label: "mountain_adventures" },

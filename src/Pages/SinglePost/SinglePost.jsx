@@ -28,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import { localizedContent } from "@/lib/localizedContent";
 import { getOfferConversationPath } from "@/lib/chatOffers";
 import { FieldError, FormAlert } from "@/components/FormAlert";
+import RequestTimestamp from "@/components/RequestTimestamp";
 import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 
 function SinglePost({ prid }) {
@@ -376,7 +377,14 @@ function SinglePost({ prid }) {
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#e2ad53]">{t("tour_details")}</p>
               <h1 className="mt-2 break-words text-3xl font-bold leading-tight tracking-tight sm:text-4xl lg:text-5xl">{tour.location_to || t("destination")}</h1>
-              {tour.location_from && <p className="mt-3 flex items-center gap-2 text-sm text-white/70 sm:text-base"><MapPin size={16} aria-hidden="true" /> {tour.location_from} <ArrowRight size={15} aria-hidden="true" /> {tour.location_to}</p>}
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                {tour.location_from && <p className="flex items-center gap-2 text-sm text-white/75 sm:text-base"><MapPin size={16} aria-hidden="true" /> {tour.location_from} <ArrowRight size={15} aria-hidden="true" /> {tour.location_to}</p>}
+                <RequestTimestamp
+                  publishedAt={tour.published_at}
+                  createdAt={tour.created_at}
+                  variant="hero"
+                />
+              </div>
             </div>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white"><ShieldCheck size={17} className="text-[#e2ad53]" aria-hidden="true" />{t("real_request")}</span>
           </div>

@@ -28,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import PlanImage1 from "@/assets/img/plan-image-1.png";
 import AgencyOfferForm from "./AgencyOfferForm";
 import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
+import RequestTimestamp from "@/components/RequestTimestamp";
 
 const tabs = [
   { id: "all", label: "all_plans_tab", icon: ClipboardList },
@@ -270,85 +271,90 @@ const AdminHome = () => {
                     className="h-44 w-full object-cover lg:h-full lg:min-h-[220px]"
                   />
                 </div>
-                <div className="min-w-0 flex-1 p-5 lg:flex lg:justify-between lg:gap-5 lg:p-6">
-                  <div className="min-w-0 flex-1">
-                    <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#a36f1d]">{t("all_plans_tab")}</p>
-                    <h2 className="mb-3 break-words text-xl font-bold tracking-tight text-[#172b43] sm:text-2xl">
-                      {plan.location_to}
-                    </h2>
-                    <div className="space-y-2 text-sm text-[#617082]">
-                      <p>
-                        {t("dates")}:{" "}
-                        <span className="font-medium">
-                          {plan.start_date} — {plan.end_date || plan.start_date}
-                        </span>
+                <div className="flex min-w-0 flex-1 flex-col justify-between p-5 lg:p-6">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a36f1d]">{t("all_plans_tab")}</p>
+                        <RequestTimestamp
+                          publishedAt={plan.published_at}
+                          createdAt={plan.created_at}
+                          variant="pill"
+                        />
+                      </div>
+                      <h2 className="mb-3 break-words text-xl font-bold tracking-tight text-[#172b43] sm:text-2xl">
+                        {plan.location_to}
+                      </h2>
+                      <div className="space-y-2 text-sm text-[#617082]">
+                        <p>
+                          {t("dates")}:{" "}
+                          <span className="font-medium">
+                            {plan.start_date} — {plan.end_date || plan.start_date}
+                          </span>
+                        </p>
+                        <p>
+                          <span className="">{t("category")}:</span>{" "}
+                          <span className="font-medium">
+                            {plan.destination_type === "beach"
+                              ? t("beach")
+                              : plan.destination_type === "mountain"
+                              ? t("mountain")
+                              : plan.destination_type === "relax"
+                              ? t("relaxation")
+                              : plan.destination_type === "group"
+                              ? t("group")
+                              : t("na")}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-left sm:text-right">
+                      <p className="inline-flex items-center text-lg font-bold text-[#172b43]">
+                        {t("budget")} <FaEuroSign /> {plan.budget}
                       </p>
-                      <p>
-                        <span className="">{t("category")}:</span>{" "}
-                        <span className="font-medium">
-                          {plan.destination_type === "beach"
-                            ? t("beach")
-                            : plan.destination_type === "mountain"
-                            ? t("mountain")
-                            : plan.destination_type === "relax"
-                            ? t("relaxation")
-                            : plan.destination_type === "group"
-                            ? t("group")
-                            : t("na")}
-                        </span>
+                      <p className="text-sm text-[#617082]">
+                        {t("total")} {plan.total_members}{" "}
+                        {plan.total_members === 1 ? t("person") : t("persons")}
                       </p>
                     </div>
                   </div>
-                  <div className="mt-5 flex shrink-0 flex-col gap-3 border-t border-[#f0eee9] pt-4 lg:mt-0 lg:items-end lg:border-t-0 lg:pt-0">
-                    <div className="lg:flex lg:items-end lg:justify-between lg:flex-col lg:space-x-0">
-                      <div className="text-left lg:text-right">
-                        <p className="flex items-center text-lg font-bold text-[#172b43]">
-                          {t("budget")} <FaEuroSign /> {plan.budget}
-                        </p>
-                        <p className="text-sm text-[#617082]">
-                          {t("total")} {plan.total_members}{" "}
-                          {plan.total_members === 1 ? t("person") : t("persons")}
-                        </p>
-                      </div>
-                      <div className="mt-4 flex flex-wrap items-center gap-2 lg:justify-end">
-                        <button
-                          onClick={() => openPopup(plan, "view")}
-                          className="min-h-10 cursor-pointer rounded-xl border border-[#d8dfe5] bg-white px-4 text-sm font-bold text-[#172b43] transition-colors hover:bg-[#f7f3ec]"
-                        >
-                          {t("view")}
-                        </button>
+                  <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[#f0eee9] pt-4">
+                    <button
+                      onClick={() => openPopup(plan, "view")}
+                      className="min-h-10 cursor-pointer rounded-xl border border-[#d8dfe5] bg-white px-4 text-sm font-bold text-[#172b43] transition-colors hover:bg-[#f7f3ec]"
+                    >
+                      {t("view")}
+                    </button>
 
-                        {/* Send Offer button — condition চেক করে দেখাচ্ছি */}
-                        {hideOfferButton ? (
-                          <span className="text-xs text-gray-500 italic">
-                            {alreadyOffered
-                              ? t("already_offered") // "তুমি already offer পাঠিয়েছ"
-                              : t("max_offers_reached")} {/* offer_count > 3 */}
-                          </span>
-                        ) : (
-                          <button
-                            onClick={() => openPopup(plan, "offer")}
-                            className="min-h-10 rounded-xl bg-[#c88f2a] px-4 text-sm font-bold text-white transition-colors hover:bg-[#ad751c]"
-                          >
-                            {t("send_offer")}
-                          </button>
-                        )}
+                    {/* Send Offer button — condition চেক করে দেখাচ্ছি */}
+                    {hideOfferButton ? (
+                      <span className="text-xs text-gray-500 italic">
+                        {alreadyOffered
+                          ? t("already_offered") // "তুমি already offer পাঠিয়েছ"
+                          : t("max_offers_reached")} {/* offer_count > 3 */}
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => openPopup(plan, "offer")}
+                        className="min-h-10 rounded-xl bg-[#c88f2a] px-4 text-sm font-bold text-white transition-colors hover:bg-[#ad751c]"
+                      >
+                        {t("send_offer")}
+                      </button>
+                    )}
 
-                        <button
-                          onClick={() => handleDeclineRequest(plan.id)}
-                          disabled={isDeclineRequestLoading}
-                          className={`min-h-10 rounded-xl border border-[#d8dfe5] bg-white px-4 text-sm font-semibold text-[#617082] transition-colors hover:bg-[#fff3ee] hover:text-[#9d4635] ${
-                            isDeclineRequestLoading
-                              ? "opacity-50 cursor-not-allowed"
-                              : ""
-                          }`}
-                        >
-                          {isDeclineRequestLoading
-                            ? t("declining")
-                            : t("decline_request")}
-                        </button>
-                      </div>
-                    </div>
+                    <button
+                      onClick={() => handleDeclineRequest(plan.id)}
+                      disabled={isDeclineRequestLoading}
+                      className={`min-h-10 rounded-xl border border-[#d8dfe5] bg-white px-4 text-sm font-semibold text-[#617082] transition-colors hover:bg-[#fff3ee] hover:text-[#9d4635] ${
+                        isDeclineRequestLoading
+                          ? "opacity-50 cursor-not-allowed"
+                          : ""
+                      }`}
+                    >
+                      {isDeclineRequestLoading
+                        ? t("declining")
+                        : t("decline_request")}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -374,9 +380,14 @@ const AdminHome = () => {
             <div className="p-3 sm:p-4 lg:p-6">
               <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start mb-4 space-y-3 lg:space-y-0">
                 <div className="flex-1">
-                  <h2 className="text-lg sm:text-xl lg:text-2xl font-semibold text-gray-800 mb-2">
+                  <h2 className="text-lg sm:text-xl lg:text-2xl font-semibold text-gray-800 mb-1.5">
                     {selectedPlan.location_to}
                   </h2>
+                  <RequestTimestamp
+                    publishedAt={selectedPlan.published_at}
+                    createdAt={selectedPlan.created_at}
+                    className="mb-3"
+                  />
                   <div className="text-xs sm:text-sm lg:text-sm text-gray-600">
                     <div>
                       <p className="text-md text-gray-900 flex items-center gap-2 pb-2">
@@ -427,7 +438,7 @@ const AdminHome = () => {
                             : "N/A"}
                         </span>
                       </p>
-                      <p className="text-md text-gray-900 flex items-center gap-2 pb-2">
+                      <div className="text-md text-gray-900 flex flex-wrap items-center gap-2 pb-2">
                         <IoBed className="w-6 h-5 text-gray-900" />
                         <span>
                           <span className="font-bold">
@@ -445,7 +456,7 @@ const AdminHome = () => {
                             ? t("hostel")
                             : "N/A"}
                         </span>
-                        <p className="text-md text-gray-600 flex items-center gap-2">
+                        <span className="text-md text-gray-600 flex items-center gap-2">
                           {selectedPlan.minimum_star_hotel
                             ? <span className="inline-flex gap-1" role="img" aria-label={`${t("hotel_stars")}: ${selectedPlan.minimum_star_hotel}`}>
                                 {Array.from({ length: Math.min(5, Math.max(0, Number(selectedPlan.minimum_star_hotel) || 0)) }, (_, index) => (
@@ -453,8 +464,8 @@ const AdminHome = () => {
                                 ))}
                               </span>
                             : t("na")}
-                        </p>
-                      </p>
+                        </span>
+                      </div>
                       {/* <p className="text-md text-gray-900 flex items-center gap-2 pb-2">
                         <Baby className="w-6 h-5 text-gray-900" />
                         <span>

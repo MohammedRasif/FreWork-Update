@@ -1405,5 +1405,9 @@
   "channels_language_updated": "Язык уведомлений установлен: {{language}}.",
   "channels_hero_step3_title": "Получайте предложения мгновенно",
   "channels_hero_step3_subtitle": "Подключите WhatsApp или Telegram для мгновенных уведомлений о предложениях.",
-  "channels_hero_guest_hint": "Подключение станет доступно сразу после входа — данные вашей заявки сохранятся."
+  "channels_hero_guest_hint": "Подключение станет доступно сразу после входа — данные вашей заявки сохранятся.",
+  "timestamp_published_prefix": "Опубликовано",
+  "timestamp_created_prefix": "Создано",
+  "timestamp_just_now": "только что",
+  "timestamp_yesterday": "Вчера"
 }

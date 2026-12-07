@@ -4,6 +4,7 @@ import { localizedContent } from "@/lib/localizedContent";
 import { getOfferCount, hasAcceptedOffer } from "@/lib/tourPlan";
 import { cn } from "@/lib/utils";
 import OfferAgencyLogos from "./OfferAgencyLogos";
+import RequestTimestamp from "./RequestTimestamp";
 
 const formatDate = (value, language) => {
   if (!value) return "—";
@@ -78,7 +79,13 @@ const TourPlanCard = ({ tour, onDetails, onOffer, showOfferButton = false, offer
           <span className="text-xs font-semibold text-[#718092]">{offerCount} {t("offers")}</span>
         </div>
 
-        <dl className="mt-5 space-y-3 text-sm text-[#536477]">
+        <RequestTimestamp
+          publishedAt={tour.published_at}
+          createdAt={tour.created_at}
+          className="mt-2.5"
+        />
+
+        <dl className="mt-4 space-y-3 text-sm text-[#536477]">
           <div className="flex items-start gap-3">
             <CalendarDays size={17} className="mt-0.5 shrink-0 text-[#b98427]" aria-hidden="true" />
             <div><dt className="sr-only">{t("date")}</dt><dd>{formatDate(tour.start_date, i18n.language)} – {formatDate(tour.end_date, i18n.language)}</dd></div>

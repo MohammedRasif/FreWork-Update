@@ -1402,5 +1402,9 @@
   "channels_language_updated": "Limba notificărilor a fost setată pe {{language}}.",
   "channels_hero_step3_title": "Primește ofertele instant",
   "channels_hero_step3_subtitle": "Conectează WhatsApp sau Telegram pentru alerte în timp real despre oferte.",
-  "channels_hero_guest_hint": "Conectarea va fi disponibilă imediat după autentificare — detaliile cererii tale se păstrează."
+  "channels_hero_guest_hint": "Conectarea va fi disponibilă imediat după autentificare — detaliile cererii tale se păstrează.",
+  "timestamp_published_prefix": "Publicată",
+  "timestamp_created_prefix": "Creată",
+  "timestamp_just_now": "chiar acum",
+  "timestamp_yesterday": "Ieri"
 }
