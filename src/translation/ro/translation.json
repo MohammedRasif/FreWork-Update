@@ -1406,5 +1406,30 @@
   "timestamp_published_prefix": "Publicată",
   "timestamp_created_prefix": "Creată",
   "timestamp_just_now": "chiar acum",
-  "timestamp_yesterday": "Ieri"
+  "timestamp_yesterday": "Ieri",
+  "greece_landing": {
+    "requests_title": "Cereri de vacanță în Grecia",
+    "page_title": "Vacanțe în Grecia · Oferte personalizate",
+    "meta_description": "Cauți o vacanță în Grecia? Spune-ne bugetul și preferințele tale. Primești până la 3 oferte personalizate de la agenții verificate și alegi ce ți se potrivește.",
+    "hero_title": "<question>Vacanța ta în Grecia,</question> <highlight>în bugetul ales de tine.</highlight>",
+    "hero_description": "Insule cu ape turcoaz, plaje și seri la tavernă. Spune-ne când vrei să pleci și ce buget ai. Până la 3 agenții verificate îți trimit oferte pentru Grecia. <strong>Tu compari și alegi. 100% gratuit pentru tine.</strong>",
+    "cta": "Cere oferte pentru Grecia",
+    "destination": "Grecia",
+    "slideshow": "Imagini din Grecia",
+    "slideshow_hint": "Selectează o fotografie pentru a opri schimbarea automată a imaginilor.",
+    "experiences_title": "Cum îți imaginezi vacanța în Grecia?",
+    "experiences_description": "O insulă liniștită, un city break sau zile la malul mării? Include preferințele tale în cerere, ca agențiile să îți poată propune o vacanță potrivită.",
+    "beach": {
+      "title": "Insule și plaje",
+      "description": "De la casele albe din Santorini la golfuri cu apă limpede. Spune-ne ce insulă sau tip de plajă îți dorești."
+    },
+    "culture": {
+      "title": "Atena și cultură",
+      "description": "Descoperă atmosfera Atenei și istoria Acropolei. Adaugă în cerere orașele și experiențele pe care vrei să le incluzi."
+    },
+    "relax": {
+      "title": "Taverne și relaxare",
+      "description": "Seri la malul mării, gusturi grecești și timp pentru tine. Alege ritmul vacanței și lasă agențiile să îți propună opțiuni."
+    }
+  }
 }

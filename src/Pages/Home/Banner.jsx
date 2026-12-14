@@ -47,10 +47,27 @@ const readPendingPlan = () => {
   }
 };
 
-const Banner = () => {
+const Banner = ({
+  background,
+  headingKey = "banner_slogan",
+  descriptionKey = "show_short_descriptionn",
+  ctaKey = "home_request_cta",
+  destinationKey,
+  requestId,
+  compact = false,
+  showBenefits = true,
+}) => {
   const { t } = useTranslation();
   const [isPopupOpen, setIsPopupOpen] = useState(false);
-  const [bannerLocation, setBannerLocation] = useState(""); // ← New
+  const defaultDestination = destinationKey ? t(destinationKey) : "";
+  const [bannerLocation, setBannerLocation] = useState(defaultDestination);
+  const previousDestination = useRef(defaultDestination);
+
+  useEffect(() => {
+    const previous = previousDestination.current;
+    previousDestination.current = defaultDestination;
+    setBannerLocation((current) => current === previous ? defaultDestination : current);
+  }, [defaultDestination]);
 
   const locationInputRef = useRef(null); // ← New
 
@@ -138,10 +155,10 @@ const Banner = () => {
 
   useEffect(() => {
     const pendingPlan = readPendingPlan();
-    if (pendingPlan && accessToken) {
+    if (pendingPlan && accessToken && (!destinationKey || location.state?.fromLogin)) {
       setIsPopupOpen(true);
     }
-  }, [accessToken]);
+  }, [accessToken, destinationKey, location.state?.fromLogin]);
 
 const handleButtonClick = () => {
   if (bannerLocation.trim() !== "") {
@@ -160,21 +177,21 @@ const handleButtonClick = () => {
   return (
     <div className="bg-[#faf9f6]">
       <section className="relative isolate overflow-hidden bg-[#12243a] text-white">
-        <picture className="absolute inset-0 -z-20">
+        {background || <picture className="absolute inset-0 -z-20">
           <source media="(max-width: 700px)" srcSet={mobileBackground} />
           <img src={desktopBackground} alt="" fetchPriority="high" className="h-full w-full object-cover object-center" />
-        </picture>
+        </picture>}
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#101f32]/70 via-[#14263c]/50 to-[#14263c]/30 sm:to-[#14263c]/5" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#101f32]/55 via-transparent to-transparent" />
-        <div className={`relative mx-auto max-w-7xl px-5 pt-7 sm:px-8 sm:pt-24 lg:px-10 lg:pt-28 ${showCreateRequestButton ? "pb-16 sm:pb-40" : "pb-8 sm:pb-24"}`}>
+        <div className={`relative mx-auto max-w-7xl px-5 pt-7 sm:px-8 lg:px-10 ${compact ? "pb-28 sm:pb-36 sm:pt-16 lg:pt-20" : `sm:pt-24 lg:pt-28 ${showCreateRequestButton ? "pb-16 sm:pb-40" : "pb-8 sm:pb-24"}`}`}>
           <div className="max-w-[690px]">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-white/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-white backdrop-blur-sm sm:px-4 sm:py-2 sm:text-sm">
               <Clock3 size={16} aria-hidden="true" />
               <span>{t("response_time")}</span>
             </div>
-            <h1 className="mt-5 max-w-[680px] text-[clamp(1.75rem,7.8vw,2.15rem)] font-extrabold leading-[1.12] tracking-[-0.035em] text-balance text-white sm:mt-7 sm:text-[clamp(2.4rem,4.5vw,4.1rem)] sm:leading-[1.1]" style={{ textShadow: "0 2px 10px rgba(0, 0, 0, 0.35)" }}>
+            <h1 className={`mt-5 max-w-[680px] text-[clamp(1.75rem,7.8vw,2.15rem)] font-extrabold leading-[1.12] tracking-[-0.035em] text-balance text-white sm:mt-7 sm:leading-[1.1] ${compact ? "sm:text-[clamp(2.4rem,4.2vw,3.4rem)]" : "sm:text-[clamp(2.4rem,4.5vw,4.1rem)]"}`} style={{ textShadow: "0 2px 10px rgba(0, 0, 0, 0.35)" }}>
               <Trans
-                i18nKey="banner_slogan"
+                i18nKey={headingKey}
                 components={{
                   question: <span className="block" />,
                   highlight: <span className="text-[#e5ad42]" />,
@@ -182,15 +199,15 @@ const handleButtonClick = () => {
               />
             </h1>
             <p className="mt-4 max-w-[565px] text-[15px] leading-[22px] text-white/90 sm:mt-6 sm:text-xl sm:leading-8" style={{ textShadow: "0 1px 5px rgba(0, 0, 0, 0.3)" }}>
-              <Trans i18nKey="show_short_descriptionn" components={{ strong: <strong className="font-bold" /> }} />
+              <Trans i18nKey={descriptionKey} components={{ strong: <strong className="font-bold" /> }} />
             </p>
-            <HeroBenefits />
+            {showBenefits && <HeroBenefits />}
           </div>
         </div>
       </section>
 
       {showCreateRequestButton && (
-        <div className="relative z-10 mx-auto -mt-12 max-w-7xl px-5 sm:-mt-20 sm:px-8 lg:px-10">
+        <div id={requestId} className="relative z-10 mx-auto -mt-12 max-w-7xl scroll-mt-28 px-5 sm:-mt-20 sm:px-8 lg:px-10">
           <div className="rounded-[24px] border border-[#eee7dc] bg-white p-4 shadow-[0_18px_55px_rgba(18,36,58,0.14)] sm:p-7 lg:p-8">
             <div className="grid gap-3 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-7">
               <div className="min-w-0">
@@ -215,7 +232,7 @@ const handleButtonClick = () => {
                 onClick={handleButtonClick}
                 className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-xl bg-[#c88f2a] px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(173,116,20,0.24)] transition-colors hover:bg-[#ad751c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9e6c20] sm:h-[58px] sm:px-8 sm:text-base lg:w-auto"
               >
-                <span className="min-w-0 leading-5">{t("home_request_cta")}</span>
+                <span className="min-w-0 leading-5">{t(ctaKey)}</span>
                 <ArrowRight size={20} className="shrink-0" aria-hidden="true" />
               </button>
             </div>
@@ -227,7 +244,7 @@ const handleButtonClick = () => {
         </div>
       )}
 
-      <HeroBenefits mobile />
+      {showBenefits && <HeroBenefits mobile />}
 
       {/* Modified by takmim: Smooth modal open without white flash/flicker */}
       <AnimatePresence>

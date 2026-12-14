@@ -1,5 +1,6 @@
 const pageTitles = {
   "/": "home",
+  "/grecia": "greece_landing.page_title",
   "/blog": "blog",
   "/agentii-verificate": "certified_agencies_title",
   "/pentru-agentii": "for_agencies",

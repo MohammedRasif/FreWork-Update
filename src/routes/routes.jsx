@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, useLocation, useParams } from "react-router-dom";
 import Main from "../Layout/Main";
 import Home from "../Pages/Home/Home";
+import GreeceLanding from "../Pages/Home/GreeceLanding";
 import Registration from "../Pages/Authentication/Registration";
 import Login from "../Pages/Authentication/Login";
 import EmailVerification from "../Pages/Authentication/EmailVerification";
@@ -41,6 +42,7 @@ import WhoItWork from "@/Pages/Home/WhoItWork";
 import PendingForAdmin from "@/Pages/Home/PanndingForAdmin";
 
 const legacyPaths = [
+  ["/vacante-grecia", "/grecia"],
   ["/agenzie-certificate", "/agentii-verificate"],
   ["/per-agenzie", "/pentru-agentii"],
   ["/crea-richiesta", "/creeaza-cerere"],
@@ -97,6 +99,7 @@ export const router = createBrowserRouter([
     errorElement: <Navigate to="/" replace />,
     children: [
       { path: "/", element: <Home /> },
+      { path: "/grecia", element: <GreeceLanding /> },
       { path: "/blog", element: <Blog /> },
       { path: "/blog/:slug", element: <BlogDetails /> },
       { path: "/agentii-verificate", element: <Membership /> },

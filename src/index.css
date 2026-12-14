@@ -494,6 +494,16 @@ option {
   opacity: 1;
 }
 
+.greece-landing #greece-requests + #greece-experiences {
+  padding-top: 40px;
+}
+
+@media (min-width: 640px) {
+  .greece-landing #greece-requests + #greece-experiences {
+    padding-top: 64px;
+  }
+}
+
 .legal-article > section {
   scroll-margin-top: 7rem;
   min-width: 0;
