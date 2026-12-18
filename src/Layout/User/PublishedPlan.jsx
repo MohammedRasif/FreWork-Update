@@ -362,13 +362,18 @@ function PublishedPlan() {
                           className="mb-2.5"
                         />
                         <div className="space-y-1 text-xs sm:text-sm text-gray-600">
+                          {/* Display structured departure date or raw free-text Meta departure interval */}
                           <p>
                             {t("willing_to_go")}{" "}
                             <span className="font-medium">
-                              {new Date(plan.start_date).toLocaleDateString(
-                                i18n.language === "ro" ? "ro-RO" : "ru-RU",
-                                { day: "numeric", month: "long", year: "numeric" }
-                              )}
+                              {plan.start_date
+                                ? new Date(plan.start_date).toLocaleDateString(
+                                    i18n.language === "ro" ? "ro-RO" : "ru-RU",
+                                    { day: "numeric", month: "long", year: "numeric" }
+                                  )
+                                : plan.raw_departure_text && String(plan.raw_departure_text).trim()
+                                ? String(plan.raw_departure_text).trim()
+                                : t("na")}
                             </span>
                           </p>
                           {/* <p className="text-md text-gray-600 flex items-center gap-2">
@@ -392,7 +397,10 @@ function PublishedPlan() {
                       <div className="flex items-center relative mt-4 sm:mt-0">
                         <div>
                           <p className="text-base font-bold text-[#172b43] sm:text-lg">
-                            {t("budget")} €{plan.budget}
+                            {t("budget")}{" "}
+                            {plan.budget != null && plan.budget !== ""
+                              ? `€${plan.budget}`
+                              : plan.raw_budget_text || t("na")}
                           </p>
                           {/* <p className="text-xs sm:text-md text-gray-800">
                             {t("total_members", {
@@ -635,13 +643,18 @@ function PublishedPlan() {
                           })}
                         </h2>
                         <div className="space-y-1 text-xs sm:text-sm text-gray-600">
+                          {/* Display structured departure date or raw free-text Meta departure interval */}
                           <p>
                             {t("willing_to_go")}{" "}
                             <span className="font-medium">
-                              {new Date(selectedTour.start_date).toLocaleDateString(
-                                i18n.language === "ro" ? "ro-RO" : "ru-RU",
-                                { day: "numeric", month: "long", year: "numeric" }
-                              )}
+                              {selectedTour.start_date
+                                ? new Date(selectedTour.start_date).toLocaleDateString(
+                                    i18n.language === "ro" ? "ro-RO" : "ru-RU",
+                                    { day: "numeric", month: "long", year: "numeric" }
+                                  )
+                                : selectedTour.raw_departure_text && String(selectedTour.raw_departure_text).trim()
+                                ? String(selectedTour.raw_departure_text).trim()
+                                : t("na")}
                             </span>
                           </p>
                           <p>
@@ -661,7 +674,10 @@ function PublishedPlan() {
                       <div className="flex items-start justify-between lg:justify-end lg:text-right lg:flex-col lg:items-end space-x-2 lg:space-x-0 relative">
                         <div>
                           <p className="text-sm sm:text-base lg:text-lg font-bold text-gray-700">
-                            {t("budget")} €{selectedTour.budget}
+                            {t("budget")}{" "}
+                            {selectedTour.budget != null && selectedTour.budget !== ""
+                              ? `€${selectedTour.budget}`
+                              : selectedTour.raw_budget_text || t("na")}
                           </p>
                           <p className="text-xs sm:text-sm text-gray-800">
                             {t("total_members", {

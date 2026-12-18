@@ -18,15 +18,22 @@ const formatDate = (value, language) => {
   }).format(date);
 };
 
-const formatBudget = (value, language) => {
-  if (value === undefined || value === null || value === "") return "—";
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return "—";
-  return new Intl.NumberFormat(language === "ru" ? "ru-RU" : "ro-RO", {
-    style: "currency",
-    currency: "EUR",
-    maximumFractionDigits: 0,
-  }).format(amount);
+/** Formats numeric EUR budgets while falling back to free-text Meta strings (e.g. '500 € - 1000 €'). */
+const formatBudget = (value, language, rawFallback = "") => {
+  if (value !== undefined && value !== null && value !== "") {
+    const amount = Number(value);
+    if (Number.isFinite(amount)) {
+      return new Intl.NumberFormat(language === "ru" ? "ru-RU" : "ro-RO", {
+        style: "currency",
+        currency: "EUR",
+        maximumFractionDigits: 0,
+      }).format(amount);
+    }
+  }
+  if (rawFallback && String(rawFallback).trim()) {
+    return String(rawFallback).trim();
+  }
+  return "—";
 };
 
 const TourPlanCard = ({ tour, onDetails, onOffer, showOfferButton = false, offerDisabled, className }) => {
@@ -88,11 +95,20 @@ const TourPlanCard = ({ tour, onDetails, onOffer, showOfferButton = false, offer
         <dl className="mt-4 space-y-3 text-sm text-[#536477]">
           <div className="flex items-start gap-3">
             <CalendarDays size={17} className="mt-0.5 shrink-0 text-[#b98427]" aria-hidden="true" />
-            <div><dt className="sr-only">{t("date")}</dt><dd>{formatDate(tour.start_date, i18n.language)} – {formatDate(tour.end_date, i18n.language)}</dd></div>
+            <div>
+              <dt className="sr-only">{t("date")}</dt>
+              <dd>
+                {tour.start_date || tour.end_date
+                  ? `${formatDate(tour.start_date, i18n.language)} – ${formatDate(tour.end_date, i18n.language)}`
+                  : tour.raw_departure_text && String(tour.raw_departure_text).trim()
+                  ? String(tour.raw_departure_text).trim()
+                  : "—"}
+              </dd>
+            </div>
           </div>
           <div className="flex items-start gap-3">
             <Wallet size={17} className="mt-0.5 shrink-0 text-[#b98427]" aria-hidden="true" />
-            <div><dt className="sr-only">{t("budget")}</dt><dd className="font-bold text-[#21364d]">{formatBudget(tour.budget, i18n.language)}</dd></div>
+            <div><dt className="sr-only">{t("budget")}</dt><dd className="font-bold text-[#21364d]">{formatBudget(tour.budget, i18n.language, tour.raw_budget_text)}</dd></div>
           </div>
           <div className="flex items-start gap-3">
             <Users size={17} className="mt-0.5 shrink-0 text-[#b98427]" aria-hidden="true" />

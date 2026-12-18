@@ -3,9 +3,13 @@ import {
   useOfferBudgetMutation,
   useShowUserInpormationQuery,
 } from "@/redux/features/withAuth";
+import {
+  useRequestLoginOtpMutation,
+  useVerifyLoginOtpMutation,
+} from "@/redux/features/baseApi";
 import { useEffect, useState } from "react";
 import img from "../../assets/img/badge.png";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,6 +17,8 @@ import {
   CheckCircle2,
   Clock3,
   Compass,
+  KeyRound,
+  Lock,
   X,
   BedDouble,
   MapPin,
@@ -33,6 +39,7 @@ import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErr
 
 function SinglePost({ prid }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { slug: paramSlug } = useParams();
   const finalId = paramSlug || prid?.id;
   const { t, i18n } = useTranslation();
@@ -66,6 +73,84 @@ function SinglePost({ prid }) {
   const [isOfferSubmitting, setIsOfferSubmitting] = useState(false);
   const [offerErrors, setOfferErrors] = useState({});
   const [offerFormError, setOfferFormError] = useState("");
+  const [requestLoginOtp, { isLoading: isRequestingOtp }] = useRequestLoginOtpMutation();
+  const [verifyLoginOtp, { isLoading: isVerifyingOtp }] = useVerifyLoginOtpMutation();
+  const [otpStep, setOtpStep] = useState("idle"); // 'idle' | 'sent'
+  const [otpCode, setOtpCode] = useState("");
+  const [otpMaskedDest, setOtpMaskedDest] = useState("");
+  const [otpChannels, setOtpChannels] = useState([]);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpError, setOtpError] = useState("");
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setOtpCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [otpCooldown]);
+
+  // Inline 4-digit OTP unlock flow for unactivated Meta Lead owners visiting /cereri/:slug
+  const handleRequestInlineOtp = async () => {
+    setOtpError("");
+    try {
+      const res = await requestLoginOtp({ slug: postData?.slug || finalId }).unwrap();
+      setOtpMaskedDest(res.masked_destination || "");
+      setOtpChannels(Array.isArray(res.channels_sent) ? res.channels_sent : []);
+      setOtpStep("sent");
+      setOtpCooldown(60);
+      showSuccessToast(
+        t("otp_code_sent_to", { destination: res.masked_destination || "" }),
+        "inline-otp-sent"
+      );
+    } catch (err) {
+      const parsed = extractApiError(err, t, { fallbackKey: "otp_send_error" });
+      setOtpError(parsed.summary);
+      showErrorToast(parsed.summary, "inline-otp-send-err");
+    }
+  };
+
+  const handleVerifyInlineOtp = async (e) => {
+    e.preventDefault();
+    setOtpError("");
+    const cleaned = otpCode.trim();
+    if (cleaned.length !== 4) {
+      setOtpError(t("otp_verify_error"));
+      return;
+    }
+    try {
+      const res = await verifyLoginOtp({
+        slug: postData?.slug || finalId,
+        otp: cleaned,
+      }).unwrap();
+      localStorage.setItem("access_token", res.access);
+      localStorage.setItem("refresh_token", res.refresh);
+      localStorage.setItem("user_id", res?.profile_data?.user_id ?? "");
+      localStorage.setItem("user_image", res?.profile_data?.image_url || "");
+      localStorage.setItem("role", res?.profile_data?.role || "tourist");
+      localStorage.setItem("userType", res?.profile_data?.role || "tourist");
+      localStorage.setItem("name", res?.profile_data?.name || "");
+      if (res?.profile_data?.email) {
+        localStorage.setItem("userEmail", res.profile_data.email);
+      }
+      localStorage.setItem(
+        "has_usable_password",
+        String(Boolean(res.has_usable_password))
+      );
+      setToken(res.access);
+      setCurrentUserId(String(res?.profile_data?.user_id ?? ""));
+      setRole(res?.profile_data?.role || "tourist");
+      window.dispatchEvent(new Event("storage"));
+      setOtpCode("");
+      setOtpStep("idle");
+      showSuccessToast(t("otp_verified_success"), "inline-otp-ok");
+      refetch();
+    } catch (err) {
+      const parsed = extractApiError(err, t, { fallbackKey: "otp_verify_error" });
+      setOtpError(parsed.summary);
+      showErrorToast(parsed.summary, "inline-otp-verify-err");
+    }
+  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -319,12 +404,23 @@ function SinglePost({ prid }) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
   };
-  const formatBudget = (value) => {
+  const formatBudget = (value, rawFallback = "") => {
     const amount = Number(value);
-    return value === undefined || value === null || value === "" || !Number.isFinite(amount)
-      ? t("na")
-      : new Intl.NumberFormat(locale, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(amount);
+    if (value !== undefined && value !== null && value !== "" && Number.isFinite(amount)) {
+      return new Intl.NumberFormat(locale, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(amount);
+    }
+    if (rawFallback && String(rawFallback).trim()) {
+      return String(rawFallback).trim();
+    }
+    return t("na");
   };
+  const dateDisplayValue =
+    tour.start_date || tour.end_date
+      ? `${formatDate(tour.start_date)} – ${formatDate(tour.end_date)}`
+      : tour.raw_departure_text && String(tour.raw_departure_text).trim()
+      ? String(tour.raw_departure_text).trim()
+      : t("na");
+  const isOwner = Boolean(token && currentUserId && String(tour.user) === String(currentUserId));
   const accommodation = {
     hotel: "hotel",
     resort: "resort",
@@ -355,11 +451,12 @@ function SinglePost({ prid }) {
 
   const stars = Math.min(5, Math.max(0, Number(tour.minimum_star_hotel) || 0));
   const detailItems = [
-    { icon: CalendarDays, label: t("date"), value: `${formatDate(tour.start_date)} – ${formatDate(tour.end_date)}` },
+    { icon: CalendarDays, label: t("date"), value: dateDisplayValue },
     { icon: Clock3, label: t("duration"), value: Number.isFinite(Number(tour.duration)) && tour.duration !== null && tour.duration !== undefined ? new Intl.NumberFormat(locale, { style: "unit", unit: "day", unitDisplay: "long" }).format(Number(tour.duration)) : t("na") },
     { icon: Users, label: t("total"), value: `${tour.total_members ?? t("na")} ${Number(tour.total_members) === 1 ? t("person") : t("people")}` },
     { icon: MapPin, label: t("departure_from"), value: tour.location_from || "—" },
     ...(cleanSpots ? [{ icon: Compass, label: t("points_of_travel"), value: cleanSpots }] : []),
+    ...(tour.booking_intent ? [{ icon: CheckCircle2, label: t("booking_intent_label"), value: tour.booking_intent }] : []),
     { icon: UtensilsCrossed, label: t("meal_plan"), value: meal ? t(meal) : t("na") },
     { icon: BedDouble, label: t("type_of_accommodation"), value: accommodation ? t(accommodation) : t("na"), stars },
   ];
@@ -391,7 +488,99 @@ function SinglePost({ prid }) {
         </div>
       </header>
 
-      <div className="relative mx-auto -mt-10 grid max-w-7xl items-start gap-6 px-5 pb-20 sm:px-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:px-10">
+      {!token && tour.is_masked && tour.requires_otp_verification && (
+        <section
+          data-testid="inline-otp-unlock-card"
+          className="relative z-10 mx-auto -mt-10 mb-6 max-w-7xl px-5 sm:px-8 lg:px-10"
+        >
+          <div className="rounded-[24px] border border-[#e5cfa4] bg-[#fffaf0] p-5 shadow-[0_14px_42px_rgba(23,43,67,0.10)] sm:p-7">
+            <div className="grid items-center gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:gap-8">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-2 rounded-full bg-[#f4e5c8] px-3 py-1 text-xs font-bold uppercase tracking-[0.1em] text-[#8a5d17]">
+                  <ShieldCheck size={15} aria-hidden="true" />
+                  <span>{t("otp_unlock_title")}</span>
+                </div>
+                <p className="mt-3 text-sm leading-6 text-[#34485c] sm:text-base">
+                  {t("otp_unlock_desc")}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-[#536477]">
+                  <span className="rounded-lg bg-white px-2.5 py-1.5 shadow-xs ring-1 ring-[#ebdec4]">
+                    {t("otp_step_1")}
+                  </span>
+                  <span className="rounded-lg bg-white px-2.5 py-1.5 shadow-xs ring-1 ring-[#ebdec4]">
+                    {t("otp_step_2")}
+                  </span>
+                </div>
+                <p className="mt-2.5 text-[11px] leading-4 text-[#718092]">
+                  {t("otp_wa_24h_note")}
+                </p>
+              </div>
+
+              <div className="min-w-0 rounded-2xl border border-[#ebdec4] bg-white p-4 sm:p-5">
+                {otpError && (
+                  <p className="mb-3 rounded-xl border border-[#f0c7c2] bg-[#fff3f1] px-3.5 py-2.5 text-xs font-medium text-[#a34b43]">
+                    {otpError}
+                  </p>
+                )}
+
+                {otpStep === "idle" ? (
+                  <button
+                    type="button"
+                    onClick={handleRequestInlineOtp}
+                    disabled={isRequestingOtp || otpCooldown > 0}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#172b43] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#233f5f] disabled:opacity-60"
+                  >
+                    {isRequestingOtp ? t("please_wait") : t("otp_send_code")}
+                  </button>
+                ) : (
+                  <form onSubmit={handleVerifyInlineOtp} className="space-y-3" noValidate>
+                    {otpMaskedDest && (
+                      <p className="text-xs font-semibold text-[#397055]">
+                        {t("otp_code_sent_to", { destination: otpMaskedDest })}
+                        {otpChannels.length > 0 ? ` (${otpChannels.join(", ").toUpperCase()})` : ""}
+                      </p>
+                    )}
+                    <div>
+                      <label htmlFor="inline-otp-input" className="mb-1 block text-xs font-semibold text-[#34485c]">
+                        {t("otp_code_label")}
+                      </label>
+                      <input
+                        id="inline-otp-input"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                        placeholder={t("otp_code_placeholder")}
+                        className="h-11 w-full rounded-xl border border-[#dce2e8] bg-white px-4 text-center text-lg font-bold tracking-[0.35em] text-[#172b43] focus:border-[#bd8525] focus:outline-none focus:ring-2 focus:ring-[#e5ad42]/20"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isVerifyingOtp || otpCode.length !== 4}
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#c88f2a] px-4 text-sm font-bold text-white transition-colors hover:bg-[#ad751c] disabled:opacity-60"
+                    >
+                      {isVerifyingOtp ? t("please_wait") : t("otp_verify_unlock")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRequestInlineOtp}
+                      disabled={isRequestingOtp || otpCooldown > 0}
+                      className="w-full text-center text-xs font-semibold text-[#9b6b22] hover:underline disabled:text-[#8a98a7] disabled:no-underline"
+                    >
+                      {otpCooldown > 0
+                        ? t("otp_resend_in", { seconds: otpCooldown })
+                        : t("otp_resend_code")}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <div className={`relative mx-auto grid max-w-7xl items-start gap-6 px-5 pb-20 sm:px-8 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:px-10 ${!token && tour.is_masked && tour.requires_otp_verification ? "mt-2" : "-mt-10"}`}>
         <div className="min-w-0 space-y-6">
           <section className="overflow-hidden rounded-[24px] border border-[#e9e6e0] bg-white shadow-[0_14px_42px_rgba(23,43,67,0.08)]">
             <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-[#25445e] to-[#4d7187] sm:aspect-[16/8]">
@@ -427,14 +616,96 @@ function SinglePost({ prid }) {
               ))}
             </div>
             {tour.description && <div className="mt-8 border-t border-[#edf0f2] pt-7"><h3 className="text-lg font-bold">{t("description")}</h3><p className="mt-3 whitespace-pre-line break-words leading-7 text-[#536477]">{tour.description}</p></div>}
-            <div className="mt-8 flex items-center gap-2 border-t border-[#edf0f2] pt-6 text-sm font-semibold text-[#397055]"><ShieldCheck size={18} aria-hidden="true" />{t("contact_verified")}</div>
+            {!tour.is_masked && (
+              <div className="mt-8 flex items-center gap-2 border-t border-[#edf0f2] pt-6 text-sm font-semibold text-[#397055]"><ShieldCheck size={18} aria-hidden="true" />{t("contact_verified")}</div>
+            )}
           </section>
+
+          {isOwner && !tour.is_masked && tour.offers?.length > 0 && (
+            <section className="rounded-[24px] border border-[#e9e6e0] bg-white p-6 shadow-[0_10px_35px_rgba(23,43,67,0.04)] sm:p-8">
+              <div className="mb-5 h-1 w-10 rounded-full bg-[#d6a044]" />
+              <h2 className="text-xl font-bold text-[#172b43] sm:text-2xl">{t("owner_offers_section_title")}</h2>
+              <div className="mt-5 space-y-4">
+                {tour.offers.map((offer) => (
+                  <div key={offer.id} className="rounded-2xl border border-[#e9e6e0] bg-[#faf9f6] p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="flex items-start gap-3">
+                        <img
+                          src={offer.agency?.logo_url || "https://res.cloudinary.com/dfsu0cuvb/image/upload/v1738133725/56832_cdztsw.png"}
+                          alt={`${offer.agency?.agency_name || t("unknown_agency")} logo`}
+                          className="h-11 w-11 shrink-0 rounded-full border border-[#e9e6e0] bg-white object-contain"
+                        />
+                        <div>
+                          <p className="font-bold text-[#172b43]">{offer.agency?.agency_name || t("unknown_agency")}</p>
+                          <p className="mt-1 break-words text-sm text-[#536477]">{offer.message}</p>
+                          {offer.apply_discount && Number(offer.discount) > 0 && (
+                            <p className="mt-1 text-xs font-semibold text-[#397055]">{t("discount")}: {offer.discount}% {t("off")}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-end gap-2">
+                        <strong className="text-xl font-bold text-[#172b43]">{formatBudget(offer.offered_budget)}</strong>
+                        <button
+                          type="button"
+                          onClick={() => handleMessage(offer)}
+                          className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#c88f2a] px-4 text-sm font-bold text-white transition-colors hover:bg-[#ad751c]"
+                        >
+                          {t("chat_offer_review_in_chat")}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
         <aside className="min-w-0 space-y-5 lg:sticky lg:top-28">
+          {/* Secondary prompt for already-activated Meta Lead owners linking directly into OTP login */}
+          {!token && tour.is_masked && !tour.requires_otp_verification && (
+            <div
+              data-testid="activated-owner-login-card"
+              className="rounded-[24px] border border-[#e6d5b2] bg-gradient-to-b from-[#fffbf2] to-white p-5 shadow-[0_12px_34px_rgba(23,43,67,0.08)] sm:p-6"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff1d4] text-[#ad751c]">
+                  <Lock size={19} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold leading-snug text-[#172b43]">
+                    {t("otp_activated_card_title")}
+                  </h2>
+                  <p className="mt-1 text-xs leading-5 text-[#536477] sm:text-sm">
+                    {t("otp_activated_card_desc")}
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/autentificare"
+                state={{ from: location.pathname, defaultMode: "password" }}
+                data-testid="activated-owner-password-cta"
+                className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#172b43] px-4 text-sm font-bold text-white transition-colors hover:bg-[#233f5f]"
+              >
+                <Lock size={16} className="shrink-0 text-[#e6b355]" aria-hidden="true" />
+                <span className="whitespace-nowrap">{t("otp_activated_login_cta")}</span>
+                <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/autentificare"
+                state={{ from: location.pathname, defaultMode: "otp" }}
+                data-testid="activated-owner-otp-cta"
+                className="mt-2.5 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#e6d5b2] bg-white px-3 text-xs font-semibold text-[#9b6b22] transition-colors hover:bg-[#fff7e8]"
+              >
+                <KeyRound size={15} className="shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap">{t("otp_activated_otp_link")}</span>
+              </Link>
+            </div>
+          )}
+
           <div className="rounded-[24px] border border-[#e9e6e0] bg-white p-6 shadow-[0_14px_42px_rgba(23,43,67,0.08)] sm:p-7">
             <p className="text-xs font-bold uppercase tracking-[0.13em] text-[#8a98a7]">{t("budget")}</p>
-            <p className="mt-2 break-words text-3xl font-bold tracking-tight text-[#172b43]">{formatBudget(tour.budget)}</p>
+            <p className="mt-2 break-words text-3xl font-bold tracking-tight text-[#172b43]">{formatBudget(tour.budget, tour.raw_budget_text)}</p>
             <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#edf0f2] pt-5 text-sm">
               <span className="text-[#617082]">{t("offers")}</span>
               <span className="rounded-full bg-[#f4e5c8] px-3 py-1 font-bold text-[#875f1d]">{offerCount} / 3</span>
