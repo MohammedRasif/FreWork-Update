@@ -35,32 +35,109 @@ const fetchTourPlanDetail = async (arg, fetchWithBQ) => {
   return res;
 };
 
+const API_BASE_URL = import.meta.env.DEV ? "/api/" : "https://api.treioferte.md/";
+
+const PUBLIC_ALLOW_ANY_ENDPOINTS = new Set([
+  "getOneDetail",
+  "getTourPlanPublic",
+  "searchPlan",
+  "showBlogPost",
+]);
+
+const clearStoredAuthSession = () => {
+  [
+    "access_token",
+    "refresh_token",
+    "user_id",
+    "role",
+    "userType",
+    "name",
+    "user_image",
+    "agency_is_verified",
+    "has_usable_password",
+  ].forEach((key) => localStorage.removeItem(key));
+  window.dispatchEvent(new Event("storage"));
+};
+
+const rawAuthBaseQuery = fetchBaseQuery({
+  baseUrl: API_BASE_URL,
+  prepareHeaders: (headers, { endpoint }) => {
+    const token = localStorage.getItem("access_token");
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    if (
+      endpoint !== "adminProfile" &&
+      endpoint !== "updateTuristProfile" &&
+      endpoint !== "getPlans" &&
+      endpoint !== "createPlanOne" &&
+      endpoint !== "offerBudget" &&
+      endpoint !== "messageSent" &&
+      endpoint !== "updatePlan"
+    ) {
+      headers.set("Content-Type", "application/json");
+    }
+    return headers;
+  },
+});
+
+const rawRefreshBaseQuery = fetchBaseQuery({
+  baseUrl: API_BASE_URL,
+});
+
+/**
+ * Single-flight JWT refresh mutex (`refreshPromise`) shared across parallel RTK Query
+ * requests: automatically exchanges a 30-day rotating refresh token on 401 and clears
+ * stale credentials before retrying `PUBLIC_ALLOW_ANY_ENDPOINTS` anonymously.
+ */
+let refreshPromise = null;
+
+const baseQueryWithReauth = async (args, api, extraOptions) => {
+  let result = await rawAuthBaseQuery(args, api, extraOptions);
+
+  if (result.error && result.error.status === 401 && localStorage.getItem("access_token")) {
+    const refreshToken = localStorage.getItem("refresh_token");
+    if (refreshToken) {
+      if (!refreshPromise) {
+        refreshPromise = Promise.resolve(
+          rawRefreshBaseQuery(
+            {
+              url: "/auth/token/refresh/",
+              method: "POST",
+              body: { refresh: refreshToken },
+            },
+            api,
+            extraOptions
+          )
+        ).finally(() => {
+          refreshPromise = null;
+        });
+      }
+
+      const refreshResult = await refreshPromise;
+      if (refreshResult?.data?.access) {
+        localStorage.setItem("access_token", refreshResult.data.access);
+        if (refreshResult.data.refresh) {
+          localStorage.setItem("refresh_token", refreshResult.data.refresh);
+        }
+        result = await rawAuthBaseQuery(args, api, extraOptions);
+        return result;
+      }
+    }
+
+    // Refresh failed or missing -> clear stale tokens so AllowAny public pages never crash on 401
+    clearStoredAuthSession();
+    if (PUBLIC_ALLOW_ANY_ENDPOINTS.has(api.endpoint)) {
+      result = await rawAuthBaseQuery(args, api, extraOptions);
+    }
+  }
+
+  return result;
+};
+
 export const sqQuery = createApi({
   reducerPath: "sqQuery",
-  baseQuery: fetchBaseQuery({
-    // baseUrl: "https://well-anteater-happy.ngrok-free.app/",
-    baseUrl: import.meta.env.DEV ? "/api/" : "https://api.treioferte.md/",
-    // baseUrl: "http://31.97.39.215/",
-    prepareHeaders: (headers, { endpoint }) => {
-      // headers.set("ngrok-skip-browser-warning", "true");
-      const token = localStorage.getItem("access_token");
-      if (token) {
-        headers.set("Authorization", `Bearer ${token}`);
-      }
-      if (
-        endpoint !== "adminProfile" &&
-        endpoint !== "updateTuristProfile" &&
-        endpoint !== "getPlans" &&
-        endpoint !== "createPlanOne" &&
-        endpoint !== "offerBudget" &&
-        endpoint !== "messageSent" &&
-        endpoint !== "updatePlan"
-      ) {
-        headers.set("Content-Type", "application/json");
-      }
-      return headers;
-    },
-  }),
+  baseQuery: baseQueryWithReauth,
 
   tagTypes: [
     "TourPlan",
@@ -95,6 +172,14 @@ export const sqQuery = createApi({
     newPassword: builder.mutation({
       query: (data) => ({
         url: "/auth/change-password/",
+        method: "POST",
+        body: data,
+      }),
+      invalidatesTags: ["UserProfile"],
+    }),
+    setInitialPassword: builder.mutation({
+      query: (data) => ({
+        url: "/auth/set-password/",
         method: "POST",
         body: data,
       }),
@@ -599,6 +684,7 @@ export const {
 
   // change password
   useChangePasswordMutation,
+  useSetInitialPasswordMutation,
   useUpdateLanguageMutation,
 
   // delete publish

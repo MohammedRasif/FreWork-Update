@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { FieldError, FormAlert } from "@/components/FormAlert";
 import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErrors";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useChangePasswordMutation, useGetTuristProfileQuery } from "@/redux/features/withAuth";
+import { useChangePasswordMutation, useGetTuristProfileQuery, useShowUserInpormationQuery } from "@/redux/features/withAuth";
+import SetInitialPasswordBanner from "@/components/SetInitialPasswordBanner";
 import AdminNotification from "../Admin/AdminNotification";
 import BrandWordmark from "@/components/BrandWordmark";
 import { getPageTitle } from "@/lib/pageTitle";
@@ -77,6 +78,7 @@ export default function UserDashboardLayout() {
   const [passwordErrors, setPasswordErrors] = useState({});
   const [passwordFormError, setPasswordFormError] = useState("");
   const { data: profileData, isLoading: isProfileLoading } = useGetTuristProfileQuery();
+  const { data: accountData } = useShowUserInpormationQuery();
   const [changePassword, { isLoading: isChangePasswordLoading }] = useChangePasswordMutation();
   const notificationRef = useRef(null);
   const pathname = location.pathname.replace(/\/$/, "") || "/cont";
@@ -127,7 +129,8 @@ export default function UserDashboardLayout() {
   }, []);
 
   const logout = () => {
-    ["access_token", "refresh_token", "name", "role", "user_id", "userEmail", "userType", "user_image"].forEach((key) => localStorage.removeItem(key));
+    ["access_token", "refresh_token", "name", "role", "user_id", "userEmail", "userType", "user_image", "has_usable_password"].forEach((key) => localStorage.removeItem(key));
+    window.dispatchEvent(new Event("storage"));
     navigate("/");
   };
 
@@ -214,6 +217,8 @@ export default function UserDashboardLayout() {
         </div>
       </div>}
 
+      {/* Enforce initial password setup modal inside dashboard routes too (Navbar is omitted here) */}
+      <SetInitialPasswordBanner userData={accountData} />
     </div>
   );
 }

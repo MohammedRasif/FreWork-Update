@@ -63,6 +63,23 @@ export const baseApi = createApi({
       }),
       invalidatesTags: ["User"],
     }),
+    /** Sends a 4-digit login/activation OTP by email, phone, or unactivated Meta request slug. */
+    requestLoginOtp: builder.mutation({
+      query: (data) => ({
+        url: "/auth/request-login-otp/",
+        method: "POST",
+        body: data,
+      }),
+    }),
+    /** Verifies a 4-digit OTP and issues a 30-day rotating JWT session + usable-password status. */
+    verifyLoginOtp: builder.mutation({
+      query: (data) => ({
+        url: "/auth/verify-login-otp/",
+        method: "POST",
+        body: data,
+      }),
+      invalidatesTags: ["User", "TourPlan"],
+    }),
     // Agency-related queries
     getAllAgency: builder.query({
       query: () => "/public/agencies/",
@@ -97,6 +114,8 @@ export const {
   useReSendOtpMutation,
   useVerifyEmailMutation,
   useUpdatePasswordMutation,
+  useRequestLoginOtpMutation,
+  useVerifyLoginOtpMutation,
   // Agency
   useGetAllAgencyQuery,
   useGetTopAgencyQuery,

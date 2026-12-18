@@ -2,10 +2,7 @@ import { useForm, Controller } from "react-hook-form";
 import { useEffect, useState } from "react";
 import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, UserRound } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
-import flags from "react-phone-number-input/flags";
-import ruLabels from "react-phone-number-input/locale/ru.json";
-import "react-phone-number-input/style.css";
+import InternationalPhoneInput, { isValidPhoneNumber } from "@/components/InternationalPhoneInput";
 import { useCreateUserMutation } from "@/redux/features/baseApi";
 import { useTranslation } from "react-i18next";
 import AuthLayout, { authInputClass } from "./AuthLayout";
@@ -21,6 +18,7 @@ function validatePhone(value, t) {
   return isValidPhoneNumber(value) ? true : t("invalid_phone");
 }
 
+/** Shared Registration phone field delegating rendering & country dropdown to `InternationalPhoneInput`. */
 function PhoneInputField({ id, control, errors, t, i18n }) {
   return (
     <div>
@@ -34,32 +32,16 @@ function PhoneInputField({ id, control, errors, t, i18n }) {
           validate: (val) => validatePhone(val, t),
         }}
         render={({ field: { onChange, value, ref } }) => (
-          <div
-            className={`relative flex h-12 w-full items-center rounded-xl border bg-[#fafbfc] px-3.5 transition-colors focus-within:border-[#bd8525] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#e5ad42]/20 ${
-              errors.telephone_number
-                ? "border-[#b3483d] focus-within:border-[#b3483d] focus-within:ring-[#b3483d]/20"
-                : "border-[#dce2e8]"
-            }`}
-          >
-            <PhoneInput
-              id={id}
-              ref={ref}
-              international
-              defaultCountry="MD"
-              flags={flags}
-              value={value || ""}
-              onChange={(val) => onChange(val || "")}
-              placeholder="+373 69 123 456"
-              labels={i18n.language === "ru" ? ruLabels : undefined}
-              countrySelectProps={{
-                className: "PhoneInputCountrySelect [color-scheme:light] bg-white text-[#172b43]",
-                style: { colorScheme: "light", backgroundColor: "#ffffff", color: "#172b43" },
-              }}
-              aria-invalid={!!errors.telephone_number}
-              aria-describedby={errors.telephone_number ? `${id}-error` : undefined}
-              className="flex w-full items-center gap-2 [&_.PhoneInputCountry]:flex [&_.PhoneInputCountry]:items-center [&_.PhoneInputCountry]:gap-1.5 [&_.PhoneInputCountryIcon]:h-4 [&_.PhoneInputCountryIcon]:w-6 [&_.PhoneInputCountryIcon]:overflow-hidden [&_.PhoneInputCountryIcon]:rounded-sm [&_.PhoneInputCountryIcon]:shadow-sm [&_.PhoneInputCountrySelectArrow]:border-b-[#7c8b9a] [&_.PhoneInputCountrySelectArrow]:border-r-[#7c8b9a] [&_.PhoneInputCountrySelect]:[color-scheme:light] [&_.PhoneInputCountrySelect]:bg-white [&_.PhoneInputCountrySelect]:text-[#172b43] [&_.PhoneInputCountrySelect_option]:[color-scheme:light] [&_.PhoneInputCountrySelect_option]:bg-white [&_.PhoneInputCountrySelect_option]:text-[#172b43] [&_.PhoneInputInput]:h-full [&_.PhoneInputInput]:w-full [&_.PhoneInputInput]:min-w-0 [&_.PhoneInputInput]:border-none [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:text-sm [&_.PhoneInputInput]:font-normal [&_.PhoneInputInput]:text-[#172b43] [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:placeholder:text-[#96a2af]"
-            />
-          </div>
+          <InternationalPhoneInput
+            id={id}
+            ref={ref}
+            value={value}
+            onChange={onChange}
+            placeholder="+373 69 123 456"
+            hasError={Boolean(errors.telephone_number)}
+            ariaDescribedBy={errors.telephone_number ? `${id}-error` : undefined}
+            language={i18n.language}
+          />
         )}
       />
       <FieldError id={`${id}-error`} message={errors.telephone_number?.message} />
