@@ -40,6 +40,9 @@ import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErr
 function SinglePost({ prid }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
+  const chatQueryId = searchParams.get("chat");
+  const offerQueryId = searchParams.get("offer");
   const { slug: paramSlug } = useParams();
   const finalId = paramSlug || prid?.id;
   const { t, i18n } = useTranslation();
@@ -144,6 +147,12 @@ function SinglePost({ prid }) {
       setOtpCode("");
       setOtpStep("idle");
       showSuccessToast(t("otp_verified_success"), "inline-otp-ok");
+      if (chatQueryId && /^\d+$/.test(chatQueryId)) {
+        const nextRole = res?.profile_data?.role || "tourist";
+        const baseChat = nextRole === "agency" ? "/agentie/mesaje" : "/cont/mesaje";
+        navigate(`${baseChat}/${chatQueryId}`, { replace: true });
+        return;
+      }
       refetch();
     } catch (err) {
       const parsed = extractApiError(err, t, { fallbackKey: "otp_verify_error" });
@@ -333,6 +342,34 @@ function SinglePost({ prid }) {
     }
     navigate(getOfferConversationPath(offer, role));
   };
+
+  // Handle `?chat=<conversation_id>` deep links from Email/WhatsApp/Telegram alerts:
+  // authenticated owners route to `/cont/mesaje/:id` and participating agencies to `/agentie/mesaje/:id`.
+  // Unactivated Meta Lead owners stay here until inline 4-digit OTP unlock redirects them above.
+  useEffect(() => {
+    const tourId = postData?.id;
+    const isOwnerMatch = Boolean(token && currentUserId && String(postData?.user) === String(currentUserId));
+    if (!token || !tourId || !chatQueryId || !/^\d+$/.test(chatQueryId)) return;
+    const isAgencyParticipant =
+      role === "agency" &&
+      Array.isArray(postData?.offers) &&
+      postData.offers.some((offer) => String(offer?.room_id) === String(chatQueryId));
+    if (isOwnerMatch && !postData?.is_masked) {
+      navigate(`/cont/mesaje/${chatQueryId}`, { replace: true });
+    } else if (isAgencyParticipant) {
+      navigate(`/agentie/mesaje/${chatQueryId}`, { replace: true });
+    }
+  }, [token, postData?.id, postData?.user, postData?.is_masked, postData?.offers, chatQueryId, currentUserId, role, navigate]);
+
+  // Smooth-scroll to the targeted offer card when arriving via `?offer=<offer_id>`.
+  useEffect(() => {
+    const isOwnerMatch = Boolean(token && currentUserId && String(postData?.user) === String(currentUserId));
+    if (!offerQueryId || !isOwnerMatch || postData?.is_masked || !postData?.offers?.length) return;
+    const el = document.getElementById(`offer-${offerQueryId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [offerQueryId, token, currentUserId, postData?.user, postData?.is_masked, postData?.offers]);
 
   if (!isLocalStorageLoaded || isUserLoading || isPostLoading || (!postError && !postData.id)) {
     return (
@@ -626,8 +663,18 @@ function SinglePost({ prid }) {
               <div className="mb-5 h-1 w-10 rounded-full bg-[#d6a044]" />
               <h2 className="text-xl font-bold text-[#172b43] sm:text-2xl">{t("owner_offers_section_title")}</h2>
               <div className="mt-5 space-y-4">
-                {tour.offers.map((offer) => (
-                  <div key={offer.id} className="rounded-2xl border border-[#e9e6e0] bg-[#faf9f6] p-5">
+                {tour.offers.map((offer) => {
+                  const isHighlightedOffer = Boolean(offerQueryId && String(offer.id) === String(offerQueryId));
+                  return (
+                  <div
+                    key={offer.id}
+                    id={`offer-${offer.id}`}
+                    className={`rounded-2xl border p-5 transition-all ${
+                      isHighlightedOffer
+                        ? "border-[#c88f2a] bg-[#fffaf0] ring-2 ring-[#e5ad42]/40"
+                        : "border-[#e9e6e0] bg-[#faf9f6]"
+                    }`}
+                  >
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="flex items-start gap-3">
                         <img
@@ -655,7 +702,8 @@ function SinglePost({ prid }) {
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -683,7 +731,7 @@ function SinglePost({ prid }) {
               </div>
               <Link
                 to="/autentificare"
-                state={{ from: location.pathname, defaultMode: "password" }}
+                state={{ from: `${location.pathname}${location.search}`, defaultMode: "password" }}
                 data-testid="activated-owner-password-cta"
                 className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#172b43] px-4 text-sm font-bold text-white transition-colors hover:bg-[#233f5f]"
               >
@@ -693,7 +741,7 @@ function SinglePost({ prid }) {
               </Link>
               <Link
                 to="/autentificare"
-                state={{ from: location.pathname, defaultMode: "otp" }}
+                state={{ from: `${location.pathname}${location.search}`, defaultMode: "otp" }}
                 data-testid="activated-owner-otp-cta"
                 className="mt-2.5 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#e6d5b2] bg-white px-3 text-xs font-semibold text-[#9b6b22] transition-colors hover:bg-[#fff7e8]"
               >

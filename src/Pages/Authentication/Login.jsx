@@ -20,11 +20,29 @@ import { applyApiErrorsToForm, extractApiError, showSuccessToast } from "@/lib/f
  * passwordless 4-digit OTP login (via Email or international SMS) with automatic
  * Email fallback notification when SMS delivery fails.
  */
+/**
+ * Validates and role-scopes post-login redirect targets (`?next=` or `state.from`).
+ * Blocks open redirects (rejects `//`, external schemes, and auth pages) and prevents
+ * cross-role routing (`tourist` cannot land on `/agentie/*`; `agency` cannot land on `/cont/*`).
+ */
+function resolveSafeRedirect(rawTarget, role, defaultPath) {
+  if (!rawTarget || typeof rawTarget !== "string") return defaultPath;
+  const trimmed = rawTarget.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("://")) {
+    return defaultPath;
+  }
+  if (role === "tourist" && trimmed.startsWith("/agentie")) return defaultPath;
+  if (role === "agency" && trimmed.startsWith("/cont")) return defaultPath;
+  if (trimmed.startsWith("/autentificare") || trimmed.startsWith("/inregistrare")) return defaultPath;
+  return trimmed;
+}
+
 function Login() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectFrom = location.state?.from;
+  const queryNext = new URLSearchParams(location.search).get("next");
+  const redirectFrom = queryNext || location.state?.from;
   const [authMode, setAuthMode] = useState(
     location.state?.defaultMode === "otp" ? "otp" : "password"
   ); // 'password' | 'otp'
@@ -90,7 +108,10 @@ function Login() {
         : profile?.role === "agency"
         ? getAgencyAccountPath(profile)
         : "/";
-    navigate(needsAgencyOnboarding ? getAgencyAccountPath(profile) : redirectFrom || defaultRolePath, {
+    const targetPath = needsAgencyOnboarding
+      ? getAgencyAccountPath(profile)
+      : resolveSafeRedirect(redirectFrom, profile?.role, defaultRolePath);
+    navigate(targetPath, {
       replace: true,
     });
   };
