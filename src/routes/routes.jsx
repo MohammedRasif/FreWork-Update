@@ -40,6 +40,7 @@ import Privacy from "@/Pages/Home/Privacy";
 import Terms from "@/Pages/Home/Terms";
 import WhoItWork from "@/Pages/Home/WhoItWork";
 import PendingForAdmin from "@/Pages/Home/PanndingForAdmin";
+import WhatsAppConnectRedirect from "@/Pages/WhatsAppConnect/WhatsAppConnectRedirect";
 
 const legacyPaths = [
   ["/vacante-grecia", "/grecia"],
@@ -180,6 +181,8 @@ export const router = createBrowserRouter([
   { path: "/resetare-parola", element: <ResetPassword /> },
   { path: "/succes", element: <SubscriptionSuccess /> },
   { path: "/in-asteptare", element: <PrivateRoute><PendingForAdmin /></PrivateRoute> },
+  { path: "/whatsapp-ro", element: <WhatsAppConnectRedirect lang="ro" /> },
+  { path: "/whatsapp-ru", element: <WhatsAppConnectRedirect lang="ru" /> },
   ...legacyPaths.map(([path, to]) => ({
     path,
     element: <LegacyRedirect to={to} />,

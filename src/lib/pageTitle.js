@@ -42,6 +42,8 @@ const pageTitles = {
 
 export function getPageTitle(pathname, t) {
   const path = pathname.replace(/\/$/, "") || "/";
+  if (path === "/whatsapp-ro") return "Conectează WhatsApp";
+  if (path === "/whatsapp-ru") return "Подключить WhatsApp";
   const key = pageTitles[path]
     || (path.startsWith("/blog/") ? "blog" : null)
     || (path.startsWith("/cereri/") ? "tour_details" : null)
