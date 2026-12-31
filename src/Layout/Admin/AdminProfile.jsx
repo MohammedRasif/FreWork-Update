@@ -110,12 +110,12 @@ export default function AdminProfile() {
           <img src={profile.cover_photo_url || PlanImage1} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = PlanImage1; }} alt={t("agency_cover")} className="h-full w-full object-cover" />
         </div>
         <div className="px-5 pb-6 sm:px-7">
-          <div className="-mt-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-5">
-            <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-[#172b43] text-2xl font-bold text-white shadow-sm sm:h-20 sm:w-20">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
+            <div className="relative -mt-8 flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-[#172b43] text-2xl font-bold text-white shadow-sm sm:h-20 sm:w-20">
               <span aria-hidden="true">{name.charAt(0).toUpperCase()}</span>
               {profile.agency_logo_url && <img src={profile.agency_logo_url} onError={(event) => { event.currentTarget.style.display = "none"; }} alt={name} className="absolute inset-0 h-full w-full object-cover" />}
             </div>
-            <div className="min-w-0 pb-1"><h3 className="break-words text-xl font-bold text-[#172b43] sm:text-2xl">{name}</h3><p className="mt-1 text-sm text-[#617082]">{t("agency")}</p></div>
+            <div className="min-w-0 pb-1 sm:pt-3"><h3 className="wrap-anywhere text-xl font-bold text-[#172b43] sm:text-2xl">{name}</h3><p className="mt-1 text-sm text-[#617082]">{t("agency")}</p></div>
             {profile.is_verified && <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-[#e9f3ed] px-3 py-1.5 text-xs font-bold text-[#397055] sm:mb-2 sm:ml-auto sm:self-end"><ShieldCheck size={15} aria-hidden="true" />{t("verified")}</span>}
           </div>
           <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#617082]">
@@ -125,7 +125,7 @@ export default function AdminProfile() {
         </div>
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-5 wrap-anywhere lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-5">
           <section className="rounded-[22px] border border-[#e9e6e0] bg-white p-6 shadow-[0_10px_35px_rgba(23,43,67,0.04)]">
             <h3 className="text-lg font-bold text-[#172b43]">{t("about")}</h3>
