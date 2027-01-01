@@ -103,8 +103,13 @@ const TourPlanDouble = () => {
 
   const handleOfferClick = (tour) => {
     if (!token) {
+      // Route unauthenticated "Send Offer" clicks to locked Agency Login and return directly to this request
+      const targetPlanPath = `/cereri/${tour.slug || tour.id}`;
       toast.error(t("login_to_submit_offer"));
-      navigate("/autentificare");
+      navigate(
+        `/autentificare?role=agency&locked=1&next=${encodeURIComponent(targetPlanPath)}`,
+        { state: { from: targetPlanPath, loginRole: "agency", lockRole: true } }
+      );
       return;
     }
     if (role !== "agency") {

@@ -110,8 +110,11 @@ function Pricing() {
       return;
     }
     if (!accessToken) {
+      // Open locked Agency Login (Email + Password only) and return to `/pentru-agentii` after sign-in
       toast.info(t("login_required_for_premium"));
-      navigate("/autentificare", { state: { from: "/pentru-agentii" } });
+      navigate("/autentificare?role=agency&locked=1&next=%2Fpentru-agentii", {
+        state: { from: "/pentru-agentii", loginRole: "agency", lockRole: true },
+      });
       return;
     }
     const planKey = plan.price_id || plan.id || plan.name;

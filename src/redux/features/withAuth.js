@@ -1,8 +1,17 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 
+/**
+ * Fetches a single TourPlan detail payload by slug or numeric ID.
+ * Accepts either a plain identifier string/number or `{ id, claim }` so private
+ * Meta Lead activation links can append `?claim=<token>` when requesting the
+ * masked preview without breaking existing callers that pass a bare ID/slug.
+ */
 const fetchTourPlanDetail = async (arg, fetchWithBQ) => {
-  if (!arg) return { error: { status: 400, data: "Missing plan identifier" } };
-  const strArg = String(arg).trim();
+  const rawId = typeof arg === "object" && arg !== null ? arg.id : arg;
+  const claimToken = typeof arg === "object" && arg !== null ? (arg.claim || "") : "";
+  if (!rawId) return { error: { status: 400, data: "Missing plan identifier" } };
+  const strArg = String(rawId).trim();
+  const claimQuery = claimToken ? `?claim=${encodeURIComponent(claimToken)}` : "";
   const isNumeric = /^\d+$/.test(strArg);
   if (isNumeric) {
     try {
@@ -10,7 +19,7 @@ const fetchTourPlanDetail = async (arg, fetchWithBQ) => {
       if (searchRes.data && Array.isArray(searchRes.data) && searchRes.data.length > 0) {
         const found = searchRes.data[0];
         if (found.slug) {
-          const detailRes = await fetchWithBQ(`/tour-plans/${encodeURIComponent(found.slug)}/`);
+          const detailRes = await fetchWithBQ(`/tour-plans/${encodeURIComponent(found.slug)}/${claimQuery}`);
           if (detailRes.data) {
             return { data: detailRes.data };
           }
@@ -21,7 +30,7 @@ const fetchTourPlanDetail = async (arg, fetchWithBQ) => {
       /* Fall back to direct lookup */
     }
   }
-  const res = await fetchWithBQ(`/tour-plans/${encodeURIComponent(strArg)}/`);
+  const res = await fetchWithBQ(`/tour-plans/${encodeURIComponent(strArg)}/${claimQuery}`);
   if (res.error && isNumeric) {
     try {
       const searchRes = await fetchWithBQ(`/public/tour-plans/?id=${encodeURIComponent(strArg)}`);
@@ -264,7 +273,11 @@ export const sqQuery = createApi({
     getOneDetail: builder.query({
       queryFn: (arg, _queryApi, _extraOptions, fetchWithBQ) =>
         fetchTourPlanDetail(arg, fetchWithBQ),
-      providesTags: (result, error, id) => [{ type: "TourPlan", id }],
+      // Normalize cache tag ID so `{ id, claim }` and plain `id` share the same invalidation key
+      providesTags: (result, error, arg) => {
+        const tagId = typeof arg === "object" && arg !== null ? arg.id : arg;
+        return [{ type: "TourPlan", id: tagId }];
+      },
     }),
     // agency profile
     getAgencyProfile: builder.query({

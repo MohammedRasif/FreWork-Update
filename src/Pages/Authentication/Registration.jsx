@@ -216,7 +216,8 @@ function Register() {
           {isLoading ? t("registering") : t("register")}{!isLoading && <ArrowRight size={18} aria-hidden="true" />}
         </button>
       </form>
-      <p className="mt-7 border-t border-[#edf0f2] pt-6 text-center text-sm text-[#617082]">{t("already_have_account")} <Link to="/autentificare" className="font-bold text-[#9b6b22] hover:underline">{t("login")}</Link></p>
+      {/* Pre-select the matching login tab when returning from the Agency registration form */}
+      <p className="mt-7 border-t border-[#edf0f2] pt-6 text-center text-sm text-[#617082]">{t("already_have_account")} <Link to={isAgency ? "/autentificare?role=agency" : "/autentificare"} className="font-bold text-[#9b6b22] hover:underline">{t("login")}</Link></p>
     </AuthLayout>
   );
 }

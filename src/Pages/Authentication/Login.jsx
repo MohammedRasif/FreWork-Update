@@ -1,6 +1,6 @@
 import { useForm } from "react-hook-form";
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, MessageSquare } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Eye, EyeOff, KeyRound, Lock, Mail, MessageSquare, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
@@ -15,11 +15,6 @@ import { getAgencyAccountPath } from "@/lib/agencyOnboarding";
 import { FieldError, FormAlert } from "@/components/FormAlert";
 import { applyApiErrorsToForm, extractApiError, showSuccessToast } from "@/lib/formErrors";
 
-/**
- * Authentication entry page supporting standard Email + Password login as well as
- * passwordless 4-digit OTP login (via Email or international SMS) with automatic
- * Email fallback notification when SMS delivery fails.
- */
 /**
  * Validates and role-scopes post-login redirect targets (`?next=` or `state.from`).
  * Blocks open redirects (rejects `//`, external schemes, and auth pages) and prevents
@@ -37,14 +32,63 @@ function resolveSafeRedirect(rawTarget, role, defaultPath) {
   return trimmed;
 }
 
+/**
+ * Authentication entry page separating Agency and Traveler login flows:
+ * - Agencies sign in strictly with Email + Password (customer OTP section is hidden).
+ * - Travelers keep both Email + Password and passwordless 4-digit OTP login
+ *   (via Email or international SMS, with Email fallback notification on SMS failure).
+ * - Contextual agency entry points (e.g. "Send Offer", `/pentru-agentii`, `/agentie/*`)
+ *   open directly in locked Agency Login mode and preserve `?next=` return redirects.
+ */
 function Login() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const queryNext = new URLSearchParams(location.search).get("next");
+  const searchParams = new URLSearchParams(location.search);
+  const queryNext = searchParams.get("next");
+  const queryRole = searchParams.get("role");
+  const queryLocked = searchParams.get("locked") === "1";
   const redirectFrom = queryNext || location.state?.from;
+
+  const inferredAgencyFromNext =
+    typeof redirectFrom === "string" &&
+    (redirectFrom.startsWith("/agentie") ||
+      redirectFrom.startsWith("/pentru-agentii") ||
+      redirectFrom === "/in-asteptare");
+
+  /**
+   * Resolves the active login role (`tourist` | `agency`) from URL query params,
+   * router state, or target `?next=` route prefix (defaulting to `tourist`).
+   */
+  const resolveRoleFromLocation = () => {
+    if (queryRole === "agency" || queryRole === "tourist") return queryRole;
+    if (
+      location.state?.loginRole === "agency" ||
+      location.state?.loginRole === "tourist"
+    ) {
+      return location.state.loginRole;
+    }
+    return inferredAgencyFromNext ? "agency" : "tourist";
+  };
+
+  /**
+   * Locks the page into pure Agency Email+Password mode (hiding both role tabs and
+   * the customer OTP section) when arriving from agency-only actions such as
+   * "Send Offer", `/pentru-agentii`, or protected `/agentie/*` routes.
+   */
+  const resolveLockedAgencyFromLocation = (roleVal) =>
+    roleVal === "agency" &&
+    (queryLocked || Boolean(location.state?.lockRole) || inferredAgencyFromNext);
+
+  const initialRole = resolveRoleFromLocation();
+  const [loginRole, setLoginRole] = useState(initialRole); // 'tourist' | 'agency'
+  const [isAgencyContextLocked, setIsAgencyContextLocked] = useState(() =>
+    resolveLockedAgencyFromLocation(initialRole)
+  );
   const [authMode, setAuthMode] = useState(
-    location.state?.defaultMode === "otp" ? "otp" : "password"
+    initialRole === "tourist" && location.state?.defaultMode === "otp"
+      ? "otp"
+      : "password"
   ); // 'password' | 'otp'
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -59,16 +103,29 @@ function Login() {
   const [otpChannels, setOtpChannels] = useState([]);
   const [smsFallbackNotice, setSmsFallbackNotice] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
-  const { register, handleSubmit, setError, formState: { errors } } = useForm();
+  const { register, handleSubmit, setError, setValue, formState: { errors } } = useForm();
+  const effectiveAuthMode = loginRole === "agency" ? "password" : authMode;
 
   useEffect(() => {
-    if (location.state?.defaultMode === "otp" || location.state?.defaultMode === "password") {
+    const nextRole = resolveRoleFromLocation();
+    const nextLocked = resolveLockedAgencyFromLocation(nextRole);
+    setLoginRole(nextRole);
+    setIsAgencyContextLocked(nextLocked);
+    if (nextRole === "agency") {
+      setAuthMode("password");
+      setOtpStep("request");
+      setErrorMessage("");
+      setSmsFallbackNotice("");
+    } else if (
+      location.state?.defaultMode === "otp" ||
+      location.state?.defaultMode === "password"
+    ) {
       setAuthMode(location.state.defaultMode);
       setOtpStep("request");
       setErrorMessage("");
       setSmsFallbackNotice("");
     }
-  }, [location.state?.defaultMode]);
+  }, [location.search, location.state?.loginRole, location.state?.lockRole, location.state?.defaultMode, location.state?.from]);
 
   useEffect(() => {
     if (otpCooldown <= 0) return;
@@ -78,7 +135,11 @@ function Login() {
     return () => clearInterval(timer);
   }, [otpCooldown]);
 
-  // Sync localStorage + React Router redirect target when redirected from /cereri/:slug OTP CTA
+  /**
+   * Persists the authenticated JWT session, triggers Navbar sync via the `storage`
+   * event, and redirects verified users back to the safe role-scoped `?next=` target
+   * (while routing unverified/incomplete agencies through onboarding first).
+   */
   const completeSessionLogin = (res, emailHint = "") => {
     localStorage.setItem("access_token", res.access);
     localStorage.setItem("refresh_token", res.refresh);
@@ -130,7 +191,10 @@ function Login() {
     }
   };
 
-  // Clear mismatched identifier type (email vs E.164 phone) when switching Email <-> SMS OTP channel
+  /**
+   * Switches OTP delivery channel (`email` | `sms`), resets transient OTP state,
+   * and clears mismatched identifiers (email address vs. E.164 phone number).
+   */
   const handleOtpChannelChange = (nextChannel) => {
     if (nextChannel === otpChannel) return;
     setOtpChannel(nextChannel);
@@ -147,6 +211,12 @@ function Login() {
     });
   };
 
+  /**
+   * Validates the Email/SMS identifier and requests a 4-digit traveler OTP.
+   * Displays a persistent warning toast when SMS falls back to Email, and
+   * automatically switches agency accounts to password login upon
+   * `agency_password_login_required` (`403`).
+   */
   const handleRequestOtp = async (e) => {
     e.preventDefault();
     setErrorMessage("");
@@ -192,11 +262,27 @@ function Login() {
         );
       }
     } catch (error) {
+      // Backend forbids customer OTP login for agency accounts; guide them smoothly into password login
+      if (error?.data?.code === "agency_password_login_required") {
+        setLoginRole("agency");
+        setAuthMode("password");
+        setOtpStep("request");
+        setSmsFallbackNotice("");
+        if (cleaned.includes("@")) {
+          setValue("email", cleaned);
+        }
+        setErrorMessage(t("otp_agency_use_password_error"));
+        return;
+      }
       const parsed = extractApiError(error, t, { fallbackKey: "otp_send_error" });
       setErrorMessage(parsed.summary);
     }
   };
 
+  /**
+   * Verifies the 4-digit traveler OTP code and completes session login using the
+   * same role-scoped redirect logic as standard password authentication.
+   */
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
     setErrorMessage("");
@@ -218,11 +304,75 @@ function Login() {
     }
   };
 
+  /** Switches between Traveler and Agency login modes and clears transient form/OTP state. */
+  const handleSelectLoginRole = (nextRole) => {
+    if (nextRole === loginRole) return;
+    setLoginRole(nextRole);
+    setErrorMessage("");
+    setSmsFallbackNotice("");
+    setOtpStep("request");
+    if (nextRole === "agency") {
+      setAuthMode("password");
+    }
+  };
+
+  const authTitle =
+    loginRole === "agency" ? t("auth_agency_login_title") : t("auth_login_title");
+  const authDescription =
+    loginRole === "agency"
+      ? t("auth_agency_login_description")
+      : t("auth_login_description");
+
   return (
-    <AuthLayout title={t("auth_login_title")} description={t("auth_login_description")}>
+    <AuthLayout title={authTitle} description={authDescription}>
+      {isAgencyContextLocked ? (
+        <div
+          data-testid="locked-agency-login-badge"
+          className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#ebdec4] bg-[#fffaf0] px-3.5 py-1.5 text-xs font-bold text-[#8a5d17]"
+        >
+          <Building2 size={15} className="text-[#b98427]" aria-hidden="true" />
+          <span>{t("user_type_agency")}</span>
+        </div>
+      ) : (
+        <div
+          role="tablist"
+          aria-label={t("user_type_label")}
+          className="mb-6 grid grid-cols-2 gap-2.5 rounded-2xl border border-[#e9e6e0] bg-[#faf9f6] p-1.5"
+        >
+          {[
+            { value: "tourist", icon: UserRound, label: t("user_type_tourist") },
+            { value: "agency", icon: Building2, label: t("user_type_agency") },
+          ].map(({ value, icon: Icon, label }) => {
+            const active = loginRole === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`login-role-${value}`}
+                onClick={() => handleSelectLoginRole(value)}
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-all sm:text-sm ${
+                  active
+                    ? "bg-white text-[#172b43] shadow-xs ring-1 ring-[#e5cfa4]"
+                    : "text-[#617082] hover:text-[#172b43]"
+                }`}
+              >
+                <Icon
+                  size={17}
+                  className={active ? "shrink-0 text-[#b98427]" : "shrink-0 text-[#8a98a7]"}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <FormAlert message={errorMessage} className="mb-5" />
 
-      {authMode === "password" ? (
+      {effectiveAuthMode === "password" ? (
         <div key="password-mode">
           <form key="password-form" onSubmit={handleSubmit(onSubmit)} onChange={() => setErrorMessage("")} className="space-y-5" noValidate>
             <div>
@@ -271,7 +421,13 @@ function Login() {
             </div>
 
             <div className="flex justify-end">
-              <Link to="/verificare-cont" className="text-sm font-semibold text-[#9b6b22] hover:underline">{t("forget_password")}</Link>
+              <Link
+                to="/verificare-cont"
+                state={{ returnToLogin: `${location.pathname}${location.search}` }}
+                className="text-sm font-semibold text-[#9b6b22] hover:underline"
+              >
+                {t("forget_password")}
+              </Link>
             </div>
             <button type="submit" disabled={isLoading} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#c88f2a] px-5 font-bold text-white transition-colors hover:bg-[#ad751c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ad751c] disabled:cursor-wait disabled:bg-[#d8c49f]">
               {isLoading ? t("please_wait") : t("login")}
@@ -279,22 +435,24 @@ function Login() {
             </button>
           </form>
 
-          <div className="mt-6 rounded-2xl border border-[#ebdec4] bg-[#fffaf0] p-4">
-            <p className="text-xs leading-5 text-[#536477]">{t("otp_login_meta_hint")}</p>
-            <button
-              type="button"
-              data-testid="switch-to-otp-login"
-              onClick={() => {
-                setAuthMode("otp");
-                setErrorMessage("");
-                setSmsFallbackNotice("");
-              }}
-              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#c88f2a] bg-white px-4 text-sm font-bold text-[#9b6b22] transition-colors hover:bg-[#fdf5e6]"
-            >
-              <KeyRound size={17} aria-hidden="true" />
-              {t("otp_login_meta_cta")}
-            </button>
-          </div>
+          {loginRole === "tourist" && (
+            <div className="mt-6 rounded-2xl border border-[#ebdec4] bg-[#fffaf0] p-4">
+              <p className="text-xs leading-5 text-[#536477]">{t("otp_login_meta_hint")}</p>
+              <button
+                type="button"
+                data-testid="switch-to-otp-login"
+                onClick={() => {
+                  setAuthMode("otp");
+                  setErrorMessage("");
+                  setSmsFallbackNotice("");
+                }}
+                className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#c88f2a] bg-white px-4 text-sm font-bold text-[#9b6b22] transition-colors hover:bg-[#fdf5e6]"
+              >
+                <KeyRound size={17} aria-hidden="true" />
+                {t("otp_login_meta_cta")}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <form
@@ -451,8 +609,36 @@ function Login() {
       )}
 
       <p className="mt-7 border-t border-[#edf0f2] pt-6 text-center text-sm text-[#617082]">
-        {t("no_account")} <Link to="/inregistrare" className="font-bold text-[#9b6b22] hover:underline">{t("register")}</Link>
+        {t("no_account")}{" "}
+        <Link
+          to="/inregistrare"
+          onClick={() => {
+            if (loginRole === "agency") {
+              localStorage.setItem("pricing_status", "agency");
+            }
+          }}
+          className="font-bold text-[#9b6b22] hover:underline"
+        >
+          {t("register")}
+        </Link>
       </p>
+
+      {isAgencyContextLocked && (
+        <div className="mt-3 text-center">
+          <button
+            type="button"
+            data-testid="unlock-tourist-login"
+            onClick={() => {
+              setIsAgencyContextLocked(false);
+              setLoginRole("tourist");
+              setErrorMessage("");
+            }}
+            className="text-xs font-semibold text-[#617082] hover:text-[#172b43] hover:underline"
+          >
+            {t("agency_login_tourist_fallback")}
+          </button>
+        </div>
+      )}
     </AuthLayout>
   );
 }

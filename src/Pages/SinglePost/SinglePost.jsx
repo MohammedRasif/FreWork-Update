@@ -40,12 +40,27 @@ import { extractApiError, showErrorToast, showSuccessToast } from "@/lib/formErr
 function SinglePost({ prid }) {
   const navigate = useNavigate();
   const location = useLocation();
+  // Extract deep-link params and keep a sanitized return URL without the private `claim` token
+  // so sharing, bookmarking, or navigating to login never exposes the customer's activation link.
   const searchParams = new URLSearchParams(location.search);
   const chatQueryId = searchParams.get("chat");
   const offerQueryId = searchParams.get("offer");
+  const urlClaim = searchParams.get("claim") || "";
+  const cleanSearchParams = new URLSearchParams(location.search);
+  cleanSearchParams.delete("claim");
+  const cleanSearch = cleanSearchParams.toString();
+  const cleanFromPath = `${location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}`;
   const { slug: paramSlug } = useParams();
   const finalId = paramSlug || prid?.id;
   const { t, i18n } = useTranslation();
+  // Hold the private claim token strictly in React memory keyed by `finalId`
+  // so navigating between different travel requests cannot reuse a stale token.
+  const [claimState, setClaimState] = useState(() => ({
+    slug: finalId,
+    token: urlClaim,
+  }));
+  const activeClaimToken =
+    urlClaim || (claimState.slug === finalId ? claimState.token : "");
   const [token, setToken] = useState(null);
   const [currentUserId, setCurrentUserId] = useState(null);
   const [role, setRole] = useState(null);
@@ -66,9 +81,12 @@ function SinglePost({ prid }) {
     isLoading: isPostLoading,
     error: postError,
     refetch,
-  } = useGetOneDetailQuery(finalId, {
-    skip: !finalId,
-  });
+  } = useGetOneDetailQuery(
+    activeClaimToken ? { id: finalId, claim: activeClaimToken } : finalId,
+    {
+      skip: !finalId,
+    }
+  );
   const { data: userData, isLoading: isUserLoading } =
     useShowUserInpormationQuery(undefined, { skip: !localStorage.getItem("access_token") });
   const [offerBudgetToBack, { isLoading: isOfferBudgetLoading }] =
@@ -85,6 +103,17 @@ function SinglePost({ prid }) {
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [otpError, setOtpError] = useState("");
 
+  // Capture private `?claim=` token in memory and immediately strip it from the address bar
+  // so sharing or bookmarking the page never leaks the customer's private activation token.
+  useEffect(() => {
+    if (urlClaim) {
+      setClaimState({ slug: finalId, token: urlClaim });
+      navigate(`${cleanFromPath}${location.hash || ""}`, { replace: true });
+    } else if (claimState.slug !== finalId) {
+      setClaimState({ slug: finalId, token: "" });
+    }
+  }, [urlClaim, finalId, cleanFromPath, location.hash, navigate, claimState.slug]);
+
   useEffect(() => {
     if (otpCooldown <= 0) return;
     const timer = setInterval(() => {
@@ -93,11 +122,18 @@ function SinglePost({ prid }) {
     return () => clearInterval(timer);
   }, [otpCooldown]);
 
-  // Inline 4-digit OTP unlock flow for unactivated Meta Lead owners visiting /cereri/:slug
+  /**
+   * Requests a 4-digit inline OTP for an unactivated Meta Lead owner using the
+   * signed `claim_token`. Maps claim-expiry and multi-tier rate-limit error codes
+   * directly to localized RO/RU messages and refetches preview state if expired.
+   */
   const handleRequestInlineOtp = async () => {
     setOtpError("");
     try {
-      const res = await requestLoginOtp({ slug: postData?.slug || finalId }).unwrap();
+      const res = await requestLoginOtp({
+        slug: postData?.slug || finalId,
+        claim_token: activeClaimToken,
+      }).unwrap();
       setOtpMaskedDest(res.masked_destination || "");
       setOtpChannels(Array.isArray(res.channels_sent) ? res.channels_sent : []);
       setOtpStep("sent");
@@ -107,12 +143,42 @@ function SinglePost({ prid }) {
         "inline-otp-sent"
       );
     } catch (err) {
+      const code = err?.data?.code;
+      if (
+        code === "claim_token_expired" ||
+        code === "claim_token_invalid" ||
+        code === "claim_token_required"
+      ) {
+        const msg = t("otp_claim_expired_notice");
+        setOtpError(msg);
+        showErrorToast(msg, "inline-otp-claim-err");
+        refetch();
+        return;
+      }
+      if (
+        code === "otp_ip_rate_limited" ||
+        code === "otp_user_hourly_limit" ||
+        code === "otp_user_daily_limit"
+      ) {
+        const msg = t("otp_rate_limit_error");
+        setOtpError(msg);
+        showErrorToast(msg, "inline-otp-rl-err");
+        return;
+      }
+      if (code === "otp_cooldown") {
+        setOtpCooldown(Number(err?.data?.retry_after) || 60);
+      }
       const parsed = extractApiError(err, t, { fallbackKey: "otp_send_error" });
       setOtpError(parsed.summary);
       showErrorToast(parsed.summary, "inline-otp-send-err");
     }
   };
 
+  /**
+   * Verifies the inline 4-digit OTP together with `claim_token`, persists the
+   * rotating JWT session, clears the in-memory claim token, and unlocks offers
+   * (or redirects straight into the targeted `?chat=` conversation).
+   */
   const handleVerifyInlineOtp = async (e) => {
     e.preventDefault();
     setOtpError("");
@@ -125,6 +191,7 @@ function SinglePost({ prid }) {
       const res = await verifyLoginOtp({
         slug: postData?.slug || finalId,
         otp: cleaned,
+        claim_token: activeClaimToken,
       }).unwrap();
       localStorage.setItem("access_token", res.access);
       localStorage.setItem("refresh_token", res.refresh);
@@ -143,6 +210,7 @@ function SinglePost({ prid }) {
       setToken(res.access);
       setCurrentUserId(String(res?.profile_data?.user_id ?? ""));
       setRole(res?.profile_data?.role || "tourist");
+      setClaimState({ slug: finalId, token: "" });
       window.dispatchEvent(new Event("storage"));
       setOtpCode("");
       setOtpStep("idle");
@@ -155,6 +223,24 @@ function SinglePost({ prid }) {
       }
       refetch();
     } catch (err) {
+      const code = err?.data?.code;
+      if (
+        code === "claim_token_expired" ||
+        code === "claim_token_invalid" ||
+        code === "claim_token_required"
+      ) {
+        const msg = t("otp_claim_expired_notice");
+        setOtpError(msg);
+        showErrorToast(msg, "inline-otp-claim-err");
+        refetch();
+        return;
+      }
+      if (code === "otp_verify_ip_rate_limited") {
+        const msg = t("otp_rate_limit_error");
+        setOtpError(msg);
+        showErrorToast(msg, "inline-otp-rl-err");
+        return;
+      }
       const parsed = extractApiError(err, t, { fallbackKey: "otp_verify_error" });
       setOtpError(parsed.summary);
       showErrorToast(parsed.summary, "inline-otp-verify-err");
@@ -214,8 +300,13 @@ function SinglePost({ prid }) {
   const handleOfferSubmit = async (e) => {
     e.preventDefault();
     if (!token) {
-      navigate("/autentificare");
+      // Route unauthenticated offer submissions to locked Agency Login (no OTP UI)
+      // while using `cleanFromPath` so no private `?claim=` token enters `/autentificare`.
       showErrorToast(t("login_to_submit_offer"), "offer-login");
+      navigate(
+        `/autentificare?role=agency&locked=1&next=${encodeURIComponent(cleanFromPath)}`,
+        { state: { from: cleanFromPath, loginRole: "agency", lockRole: true } }
+      );
       return;
     }
     const nextErrors = {};
@@ -402,8 +493,12 @@ function SinglePost({ prid }) {
 
   const handleSentOfferClick = () => {
     if (!token) {
-      navigate("/autentificare");
+      // Open locked Agency Login (Email + Password only, no customer OTP UI) and return to this request after sign-in
       toast.error(t("login_to_submit_offer"));
+      navigate(
+        `/autentificare?role=agency&locked=1&next=${encodeURIComponent(cleanFromPath)}`,
+        { state: { from: cleanFromPath, loginRole: "agency", lockRole: true } }
+      );
       return;
     }
 
@@ -729,9 +824,19 @@ function SinglePost({ prid }) {
                   </p>
                 </div>
               </div>
+              {/* Explain clearly when a customer visits with an expired private activation link */}
+              {tour.claim_expired && (
+                <p
+                  data-testid="claim-expired-notice"
+                  className="mt-3 rounded-xl border border-[#ebd09c] bg-[#fff4da] px-3 py-2 text-xs font-semibold leading-5 text-[#8a5d17]"
+                >
+                  {t("otp_claim_expired_notice")}
+                </p>
+              )}
+              {/* Pass `cleanFromPath` so `?offer=` / `?chat=` deep links survive login without leaking `?claim=` */}
               <Link
-                to="/autentificare"
-                state={{ from: `${location.pathname}${location.search}`, defaultMode: "password" }}
+                to={`/autentificare?next=${encodeURIComponent(cleanFromPath)}`}
+                state={{ from: cleanFromPath, loginRole: "tourist", defaultMode: "password" }}
                 data-testid="activated-owner-password-cta"
                 className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#172b43] px-4 text-sm font-bold text-white transition-colors hover:bg-[#233f5f]"
               >
@@ -740,8 +845,8 @@ function SinglePost({ prid }) {
                 <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
               </Link>
               <Link
-                to="/autentificare"
-                state={{ from: `${location.pathname}${location.search}`, defaultMode: "otp" }}
+                to={`/autentificare?next=${encodeURIComponent(cleanFromPath)}`}
+                state={{ from: cleanFromPath, loginRole: "tourist", defaultMode: "otp" }}
                 data-testid="activated-owner-otp-cta"
                 className="mt-2.5 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#e6d5b2] bg-white px-3 text-xs font-semibold text-[#9b6b22] transition-colors hover:bg-[#fff7e8]"
               >

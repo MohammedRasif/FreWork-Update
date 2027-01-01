@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Mail } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { useVerifyEmailMutation } from "@/redux/features/baseApi";
 import { useTranslation } from "react-i18next";
@@ -11,6 +11,7 @@ import { extractApiError, showSuccessToast } from "@/lib/formErrors";
 const EmailVerification = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const [errorMessage, setErrorMessage] = useState("");
   const [verify, { isLoading }] = useVerifyEmailMutation();
   const {
@@ -92,8 +93,9 @@ const EmailVerification = () => {
       </form>
 
       <div className="mt-7 border-t border-[#edf0f2] pt-6 text-center">
+        {/* Preserve role/next query params so agencies return directly to the Agency Login view */}
         <Link
-          to="/autentificare"
+          to={location.state?.returnToLogin || "/autentificare"}
           className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#617082] hover:text-[#172b43] hover:underline"
         >
           <ArrowLeft size={16} aria-hidden="true" />
